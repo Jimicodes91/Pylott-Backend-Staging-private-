@@ -37,7 +37,7 @@ interface EventType {
   invites: string;
   provider_identifier: string;
   is_visible_to_client: boolean;
-  deleted_at?: Date | null;
+  deleted_at?: string | null;
 }
 import { CreateCalenderEvent } from '@/shared/types/events.type';
 import sendEmail from '@/shared/utils/nodemailer';

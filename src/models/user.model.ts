@@ -1,4 +1,4 @@
-import { ModelObject } from 'objection';
+import Objection, { ModelObject } from 'objection';
 
 import { UserRoles } from '@/shared/enums';
 import { ModelsRelationMapping } from '@/shared/types/models.type';
@@ -35,6 +35,25 @@ export class User extends BaseModel {
 
   company: any;
   userCompanies: UserCompany[];
+
+  /** Fields that must never leave the API, whatever endpoint returns a user (including nested graphs). */
+  static readonly hiddenFields = [
+    'password',
+    'otp',
+    'otp_expires',
+    'verification_token',
+    'token_expires',
+    'refresh_token',
+    'refresh_token_expires',
+    'password_setup_token',
+    'password_setup_token_expires',
+  ];
+
+  $formatJson(json: Objection.Pojo): Objection.Pojo {
+    const formatted = super.$formatJson(json);
+    for (const field of User.hiddenFields) delete formatted[field];
+    return formatted;
+  }
 
   static get relationMappings() {
     return {

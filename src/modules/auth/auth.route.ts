@@ -16,7 +16,9 @@ import {
   updatePasswordValidatorRule,
   workspaceSignupValidator,
 } from '@/shared/validations/auth';
-import { authenticateUser } from '@/shared/middlewares/guard.middleware';
+import { authenticateUser, authorizeRole } from '@/shared/middlewares/guard.middleware';
+import { loginRateLimit, otpRateLimit, passwordResetRateLimit } from '@/shared/middlewares/rate-limit.middleware';
+import { UserRoles } from '@/shared/enums';
 
 const authController = container.resolve(AuthController);
 
@@ -27,18 +29,18 @@ export const authRoutes = (prefix: string, server: Server) => {
 
   server.post(`${prefix}/signup`, schemaValidator(workspaceSignupValidator), authController.signUpWorkspace);
 
-  server.post(`${prefix}/send-otp`, authController.sendOtp);
-  server.post(`${prefix}/verify-otp`, authController.verifyOtp);
+  server.post(`${prefix}/send-otp`, otpRateLimit, authController.sendOtp);
+  server.post(`${prefix}/verify-otp`, otpRateLimit, authController.verifyOtp);
 
-  server.post(`${prefix}/login`, schemaValidator(loginValidationRule), authController.signIn);
+  server.post(`${prefix}/login`, loginRateLimit, schemaValidator(loginValidationRule), authController.signIn);
 
-  server.post(`${prefix}/verify`, authController.verifyEmail);
+  server.post(`${prefix}/verify`, otpRateLimit, authController.verifyEmail);
 
-  server.post(`${prefix}/resend-verification`, schemaValidator(emailValidationRule), authController.resendVerificationEmail);
+  server.post(`${prefix}/resend-verification`, otpRateLimit, schemaValidator(emailValidationRule), authController.resendVerificationEmail);
 
-  server.post(`${prefix}/forgot-password`, schemaValidator(emailValidationRule), authController.forgotPassword);
+  server.post(`${prefix}/forgot-password`, passwordResetRateLimit, schemaValidator(emailValidationRule), authController.forgotPassword);
 
-  server.post(`${prefix}/reset-password`, schemaValidator(resetPasswordValidationRule), authController.resetPassword);
+  server.post(`${prefix}/reset-password`, passwordResetRateLimit, schemaValidator(resetPasswordValidationRule), authController.resetPassword);
 
   server.post(`${prefix}/send-invite`, authenticateUser, authController.sendInvite);
 
@@ -63,9 +65,9 @@ export const authRoutes = (prefix: string, server: Server) => {
 
   server.post(`${prefix}/complete-registration`, schemaValidator(completeRegistrationValidationRule), authController.completeRegistration);
 
-  server.post(`${prefix}/add-client`, schemaValidator(addClientValidator), authController.addClient);
+  server.post(`${prefix}/add-client`, authenticateUser, authorizeRole([UserRoles.ADMIN, UserRoles.CONSULTANT]), schemaValidator(addClientValidator), authController.addClient);
 
-  server.post(`${prefix}/update-password`, schemaValidator(updatePasswordValidatorRule), authController.updatePassword);
+  server.post(`${prefix}/update-password`, authenticateUser, loginRateLimit, schemaValidator(updatePasswordValidatorRule), authController.updatePassword);
 
   server.post(`${prefix}/switch-organization`, authenticateUser, authController.switchOrganization);
 

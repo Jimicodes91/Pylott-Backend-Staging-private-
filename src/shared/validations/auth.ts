@@ -68,11 +68,7 @@ export const completeRegistrationValidationRule = [body('token', 'token is requi
 
 export const addClientValidator = [validateName('name'), body('email', 'Email is required').not().isEmpty(), body('password', 'Password is required').not().isEmpty()];
 
-export const updatePasswordValidatorRule = [
-  body('userId', 'userId is required').not().isEmpty(),
-  body('currentPassword', 'current password is required').not().isEmpty(),
-  body('newPassword', 'new password is required').not().isEmpty(),
-];
+export const updatePasswordValidatorRule = [body('currentPassword', 'current password is required').not().isEmpty(), body('newPassword', 'new password is required').not().isEmpty()];
 
 /** Set password with token (e.g. after reactivation). Body: { token, newPassword } */
 export const setPasswordWithTokenValidator = [

@@ -33,6 +33,8 @@ export default class Application {
 
   private configure() {
     this.server = express();
+    // Behind Render's proxy: use the client's real IP (X-Forwarded-For) for rate limiting.
+    this.server.set('trust proxy', 1);
   }
 
   private setMiddlewares() {

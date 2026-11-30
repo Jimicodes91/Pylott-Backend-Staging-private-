@@ -1,3 +1,4 @@
+import { randomInt } from 'crypto';
 import HttpError from '../utils/errorHandler';
 
 export function normalizeURL(targetURL: string, baseURL?: string): string {
@@ -48,7 +49,7 @@ export const sleep = (ms) => {
   });
 };
 
-// Generate 4-digit OTP
+// Generate a 6-digit OTP from a cryptographically secure source
 export const generateOTP = (): string => {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  return randomInt(100000, 1000000).toString();
 };

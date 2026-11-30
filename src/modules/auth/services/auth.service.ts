@@ -28,7 +28,16 @@ import { AUDIT_TRAIL_ACTION, MetadataType, RedisPrefixKeyEnum, UserRoles } from 
 import Objection from 'objection';
 import { AdminSignupData, CompanyAdminSignpData, loginData, WorkspaceSignupData } from '@/shared/interface/user';
 import { generateToken } from '@/shared/utils/jwt';
-import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JWT_SECRET_KEY, FRONTEND_URL, PASSWORD_RESET_TOKEN_LENGTH, TEMP_PASSWORD_LENGTH, TOKEN_EXPIRATION_MS } from '@/config/env';
+import {
+  GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET,
+  JWT_SECRET_KEY,
+  FRONTEND_URL,
+  PASSWORD_RESET_TOKEN_LENGTH,
+  PASSWORD_RESET_TOKEN_TTL_MS,
+  TEMP_PASSWORD_LENGTH,
+  TOKEN_EXPIRATION_MS,
+} from '@/config/env';
 import { GoogleAuthData } from '@/shared/types/google.type';
 import { StatusCodes } from 'http-status-codes';
 import { Redis } from '@/shared/utils/redis/redis';
@@ -181,7 +190,7 @@ export class AuthService {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   private async sendPasswordResetEmail(email: string, token: string, name: string) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const resetLink = `${this.FRONTEND_URL}/reset-password?token=${email}`;
+    const resetLink = `${this.FRONTEND_URL}/reset-password?token=${encodeURIComponent(token)}`;
     await this.sendEmailTemplate(email, 'Password Reset Request', 'Reset Your Password', 'You requested to reset your password. Click the button below to proceed:', resetLink, 'Reset Password', name);
   }
 
@@ -322,7 +331,7 @@ export class AuthService {
     if (existingUser) throw new HttpError('Email is already registered', 409);
 
     // Generate 6-digit numeric OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = generateOTP();
 
     // Store in Redis with 10-minute TTL
     const otpKey = `signup_otp:${normalizedEmail}`;
@@ -355,7 +364,7 @@ export class AuthService {
     if (!storedOtp) throw new HttpError('OTP expired or not found', 400);
 
     // 2. Constant-time comparison to prevent timing attacks
-    const isValid = crypto.timingSafeEqual(Buffer.from(otp.padEnd(6)), Buffer.from(storedOtp.padEnd(6)));
+    const isValid = crypto.timingSafeEqual(Buffer.from(otp.padEnd(6)), Buffer.from(String(storedOtp).padEnd(6)));
     if (!isValid) throw new HttpError('Invalid OTP', 400);
 
     // 3. Delete OTP key — single-use enforcement
@@ -461,7 +470,8 @@ export class AuthService {
       ];
 
       for (const field of defaultFields) {
-        await this.projectFormFieldRepository.create({ ...field, form_id: projectForm.id, company_id: company.id, is_custom: 0 }, trx);
+        // MySQL tinyint flags (0/1) — the model types them as boolean
+        await this.projectFormFieldRepository.create({ ...field, form_id: projectForm.id, company_id: company.id, is_custom: false } as any, trx);
       }
 
       return { user: newUser, company };
@@ -699,16 +709,17 @@ export class AuthService {
 
   public async forgotPassword(email: string) {
     try {
-      const user = await this.userRepository.findOne({ email });
+      const user = await this.userRepository.findOne({ email: email?.toLowerCase?.() ?? email, deleted_at: null });
+      // Same response whether or not the account exists, so the endpoint can't be used to discover emails.
       if (!user) {
-        throw new HttpError('User not found', 404);
+        return { message: 'If an account exists for this email, a password reset link has been sent' };
       }
 
       const passwordResetToken = crypto.randomBytes(PASSWORD_RESET_TOKEN_LENGTH).toString('hex');
-      await this.userRepository.update({ id: user.id }, { verification_token: passwordResetToken });
+      await this.userRepository.update({ id: user.id }, { verification_token: passwordResetToken, token_expires: Date.now() + PASSWORD_RESET_TOKEN_TTL_MS });
 
       await this.sendPasswordResetEmail(email, passwordResetToken, user.name);
-      return { message: 'Password reset email sent successfully' };
+      return { message: 'If an account exists for this email, a password reset link has been sent' };
     } catch (error: any) {
       throw new HttpError(error.message || 'Failed to send password reset email', 500);
     }
@@ -716,8 +727,11 @@ export class AuthService {
 
   public async resetPassword(token: string, newPassword: string) {
     try {
-      const user = await this.userRepository.findOne({ email: token }); //leave as it is
-      if (!user) {
+      if (!token || typeof token !== 'string' || token.length < 20) {
+        throw new HttpError('Invalid or expired token', 400);
+      }
+      const user = await this.userRepository.findOne({ verification_token: token, deleted_at: null });
+      if (!user || !user.token_expires || Number(user.token_expires) < Date.now()) {
         throw new HttpError('Invalid or expired token', 400);
       }
 
@@ -729,6 +743,7 @@ export class AuthService {
         {
           password: hashedPassword,
           verification_token: null,
+          token_expires: null,
         },
       );
 
@@ -950,7 +965,8 @@ export class AuthService {
     if (contact.status === 'Invited') {
       throw new HttpError('An invitation has already been sent to this contact', StatusCodes.BAD_REQUEST);
     }
-    if (contact.status === 'Active' || contact.status === 'active') {
+    // Older rows may hold lowercase statuses
+    if (contact.status === 'Active' || (contact.status as string) === 'active') {
       throw new HttpError('Contact is already active (client has already joined)', StatusCodes.BAD_REQUEST);
     }
 
@@ -1009,7 +1025,7 @@ export class AuthService {
     if (contact.company_id !== admin.company_id) {
       throw new HttpError('Contact does not belong to your workspace', StatusCodes.FORBIDDEN);
     }
-    if (contact.status !== 'active' && contact.status !== 'Active') {
+    if ((contact.status as string) !== 'active' && contact.status !== 'Active') {
       throw new HttpError('Contact is not currently active', StatusCodes.BAD_REQUEST);
     }
 
@@ -1019,7 +1035,7 @@ export class AuthService {
     }
 
     // Deactivate contact, user, and company membership
-    await this.contactRepository.update({ id: contactId }, { status: 'uninvited' });
+    await this.contactRepository.update({ id: contactId }, { status: 'Uninvited' });
     await this.userRepository.update({ id: user.id }, { is_active: false });
     await this.userCompanyRepository.update({ user_id: user.id, company_id: admin.company_id }, { is_active: false } as any);
 

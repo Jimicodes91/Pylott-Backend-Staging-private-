@@ -28,3 +28,7 @@ package-lock.json
 dist
 service-account-key.json
 config/*.json
+# Secrets — never commit
+.env.*
+!.env.example
+src/config/service-account-key.json

@@ -4,7 +4,7 @@ import { StatusCodes } from 'http-status-codes';
 import { UserRepository } from '@/repositories/user.repository';
 import { ProjectRepository } from '@/repositories/project.repository';
 import { ContactRespository } from '@/repositories/contact.repository';
-import { TaskCategory, UserRoles } from '@/shared/enums';
+import { TaskCategoryType as TaskCategory, UserRoles } from '@/shared/enums';
 import { ServiceType } from '@/shared/types/general.type';
 
 const INTERNAL_ASSIGNEE_ROLES: string[] = [UserRoles.ADMIN, UserRoles.CONSULTANT, UserRoles.SUPER_ADMIN];

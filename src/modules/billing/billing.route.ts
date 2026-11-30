@@ -1,6 +1,6 @@
 import { container } from 'tsyringe';
 import { Server } from '@/shared/types/http.type';
-import { authenticateUser } from '@/shared/middlewares/guard.middleware';
+import { authenticateUser, requirePlatformAdmin } from '@/shared/middlewares/guard.middleware';
 import { BillingController } from './billing.controller';
 
 const billingController = container.resolve(BillingController);
@@ -31,26 +31,11 @@ export const billingRoutes = (prefix: string, server: Server) => {
   server.get(`${prefix}/plans/:planName`, billingController.getPlan);
 
   // Admin-only endpoints (for managing plans)
-  server.post(
-    `${prefix}/plans`,
-    authenticateUser,
+  server.post(`${prefix}/plans`, authenticateUser, requirePlatformAdmin, billingController.createPlan);
 
-    billingController.createPlan,
-  );
+  server.put(`${prefix}/plans/:planName`, authenticateUser, requirePlatformAdmin, billingController.updatePlan);
 
-  server.put(
-    `${prefix}/plans/:planName`,
-    authenticateUser,
-
-    billingController.updatePlan,
-  );
-
-  server.delete(
-    `${prefix}/plans/:planName`,
-    authenticateUser,
-
-    billingController.deletePlan,
-  );
+  server.delete(`${prefix}/plans/:planName`, authenticateUser, requirePlatformAdmin, billingController.deletePlan);
 
   // server.get(
   //   `${prefix}/billing/invoices/:invoiceId`,

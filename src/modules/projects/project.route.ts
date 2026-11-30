@@ -1,6 +1,7 @@
 import { container } from 'tsyringe';
 
-import { authenticateUser as authGuard } from '@/shared/middlewares/guard.middleware';
+import { authenticateUser as authGuard, authorizeRole } from '@/shared/middlewares/guard.middleware';
+import { UserRoles } from '@/shared/enums';
 import { schemaValidator } from '@/shared/middlewares/validator.middleware';
 import { Server } from '@/shared/types/http.type';
 
@@ -19,6 +20,9 @@ import {
   updateTaskValidationRules,
 } from '@/shared/validations/projects';
 
+// Firm-side changes (journeys, milestones, members, creating/deleting tasks, projects). Clients can't call these.
+const staffOnly = authorizeRole([UserRoles.ADMIN, UserRoles.CONSULTANT]);
+
 // Lazy controller resolution with dynamic imports
 const getProjectController = async () => {
   const { ProjectController } = await import('./projects.controller');
@@ -32,10 +36,12 @@ export const projectCoreRoutes = (prefix: string, server: Server) => {
   server.get(`${prefix}/types`, authGuard, async (req, res) => (await getProjectController()).getAllProjectTypes(req, res));
   server.get(`${prefix}/types/templates`, authGuard, async (req, res) => (await getProjectController()).getJourneyTemplates(req, res));
   server.get(`${prefix}/types/:project_type_id`, authGuard, async (req, res) => (await getProjectController()).getProjectTypeDetails(req, res));
-  server.post(`${prefix}/types`, authGuard, schemaValidator(createProjectTypeValidationRules), async (req, res) => (await getProjectController()).createProjectType(req, res));
-  server.patch(`${prefix}/types/:project_type_id`, authGuard, schemaValidator(updateProjectTypeValidationRules), async (req, res) => (await getProjectController()).updateProjectTypeDetails(req, res));
-  server.delete(`${prefix}/types/:project_type_id`, authGuard, async (req, res) => (await getProjectController()).deleteProjectType(req, res));
-  server.patch(`${prefix}/types/:project_type_id/milestones/reorder`, authGuard, schemaValidator(reorderMilestonesValidationRules), async (req, res) =>
+  server.post(`${prefix}/types`, authGuard, staffOnly, schemaValidator(createProjectTypeValidationRules), async (req, res) => (await getProjectController()).createProjectType(req, res));
+  server.patch(`${prefix}/types/:project_type_id`, authGuard, staffOnly, schemaValidator(updateProjectTypeValidationRules), async (req, res) =>
+    (await getProjectController()).updateProjectTypeDetails(req, res),
+  );
+  server.delete(`${prefix}/types/:project_type_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteProjectType(req, res));
+  server.patch(`${prefix}/types/:project_type_id/milestones/reorder`, authGuard, staffOnly, schemaValidator(reorderMilestonesValidationRules), async (req, res) =>
     (await getProjectController()).reorderMilestones(req, res),
   );
 
@@ -44,28 +50,30 @@ export const projectCoreRoutes = (prefix: string, server: Server) => {
    */
   server.get(`${prefix}/types/:project_type_id/milestones`, authGuard, async (req, res) => (await getProjectController()).getAllMilestones(req, res));
   server.get(`${prefix}/types/:project_type_id/milestones/:milestone_id`, authGuard, async (req, res) => (await getProjectController()).getMilestoneDetails(req, res));
-  server.post(`${prefix}/types/milestones`, authGuard, schemaValidator(createMilestoneValidationRules), async (req, res) => (await getProjectController()).createMilestone(req, res));
-  server.patch(`${prefix}/types/milestones/:milestone_id`, authGuard, schemaValidator(updateMilestoneValidationRules), async (req, res) => (await getProjectController()).updateMilestone(req, res));
-  server.delete(`${prefix}/types/:project_type_id/milestones/:milestone_id`, authGuard, async (req, res) => (await getProjectController()).deleteMilestone(req, res));
+  server.post(`${prefix}/types/milestones`, authGuard, staffOnly, schemaValidator(createMilestoneValidationRules), async (req, res) => (await getProjectController()).createMilestone(req, res));
+  server.patch(`${prefix}/types/milestones/:milestone_id`, authGuard, staffOnly, schemaValidator(updateMilestoneValidationRules), async (req, res) =>
+    (await getProjectController()).updateMilestone(req, res),
+  );
+  server.delete(`${prefix}/types/:project_type_id/milestones/:milestone_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteMilestone(req, res));
 
   /**
    * Project Members
    */
   server.get(`${prefix}/:project_id/available-assignees`, authGuard, async (req, res) => (await getProjectController()).getAvailableAssignees(req, res));
   server.get(`${prefix}/:project_id/members`, authGuard, async (req, res) => (await getProjectController()).getProjectMembers(req, res));
-  server.post(`${prefix}/:project_id/members`, authGuard, schemaValidator(addProjectMemberValidationRules), async (req, res) => (await getProjectController()).addProjectMember(req, res));
-  server.delete(`${prefix}/:project_id/members/:member_id`, authGuard, async (req, res) => (await getProjectController()).removeProjectMember(req, res));
+  server.post(`${prefix}/:project_id/members`, authGuard, staffOnly, schemaValidator(addProjectMemberValidationRules), async (req, res) => (await getProjectController()).addProjectMember(req, res));
+  server.delete(`${prefix}/:project_id/members/:member_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).removeProjectMember(req, res));
 
   /**
    * Tasks
    */
-  server.post(`${prefix}/tasks`, authGuard, schemaValidator(createStandaloneTaskValidationRules), async (req, res) => (await getProjectController()).createStandaloneTask(req, res));
-  server.post(`${prefix}/:project_id/tasks`, authGuard, schemaValidator(createTaskValidationRules), async (req, res) => (await getProjectController()).createTask(req, res));
+  server.post(`${prefix}/tasks`, authGuard, staffOnly, schemaValidator(createStandaloneTaskValidationRules), async (req, res) => (await getProjectController()).createStandaloneTask(req, res));
+  server.post(`${prefix}/:project_id/tasks`, authGuard, staffOnly, schemaValidator(createTaskValidationRules), async (req, res) => (await getProjectController()).createTask(req, res));
   server.get(`${prefix}/tasks`, authGuard, async (req, res) => (await getProjectController()).getAllTasks(req, res));
   server.get(`${prefix}/tasks/assigned-to-me/count`, authGuard, async (req, res) => (await getProjectController()).getMyAssignedTaskCount(req, res));
   server.get(`${prefix}/:project_id/tasks/:task_id`, authGuard, async (req, res) => (await getProjectController()).getTaskById(req, res));
   server.patch(`${prefix}/:project_id/tasks/:task_id`, authGuard, schemaValidator(updateTaskValidationRules), async (req, res) => (await getProjectController()).updateTask(req, res));
-  server.delete(`${prefix}/:project_id/tasks/:task_id`, authGuard, async (req, res) => (await getProjectController()).deleteTask(req, res));
+  server.delete(`${prefix}/:project_id/tasks/:task_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteTask(req, res));
   server.delete(`${prefix}/:project_id/tasks/:task_id/attachments/:attachment_id`, authGuard, async (req, res) => (await getProjectController()).deleteTaskAttachment(req, res));
 
   /**
@@ -110,6 +118,6 @@ export const projectCoreRoutes = (prefix: string, server: Server) => {
   server.get(`${prefix}`, authGuard, async (req, res) => (await getProjectController()).getAllProjects(req, res));
   server.get(`${prefix}/query`, authGuard, async (req, res) => (await getProjectController()).searchProjects(req, res));
   server.get(`${prefix}/:project_id`, authGuard, async (req, res) => (await getProjectController()).getProject(req, res));
-  server.post(`${prefix}`, authGuard, async (req, res) => (await getProjectController()).createProject(req, res));
-  server.patch(`${prefix}/:project_id`, authGuard, async (req, res) => (await getProjectController()).updateProject(req, res));
+  server.post(`${prefix}`, authGuard, staffOnly, async (req, res) => (await getProjectController()).createProject(req, res));
+  server.patch(`${prefix}/:project_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).updateProject(req, res));
 };

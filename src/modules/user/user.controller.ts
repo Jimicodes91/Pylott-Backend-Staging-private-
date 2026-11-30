@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { UserService } from './services/user.service';
 import { errorResponse, successResponse } from '@/shared/utils/api-response';
 import { StatusCodes } from 'http-status-codes';
+import { isPlatformAdmin } from '@/shared/middlewares/guard.middleware';
 import { ROLES_ALLOWED_IN_ADD_USER, UserRoles } from '@/shared/enums';
 
 @injectable()
@@ -16,7 +17,12 @@ export class UserController {
         return errorResponse(res, 'User ID is required');
       }
 
-      const user = await this.userService.getUser(userId);
+      const user: any = await this.userService.getUser(userId);
+      const caller = (req as any).user;
+      const allowed = caller.id === user?.id || (caller.company_id && caller.company_id === user?.company_id) || isPlatformAdmin(caller);
+      if (!allowed) {
+        return errorResponse(res, 'User not found', undefined, StatusCodes.NOT_FOUND);
+      }
       return successResponse(res, 'User fetched successfully', user);
     } catch (error: any) {
       return errorResponse(res, error.message, error.message, StatusCodes.INTERNAL_SERVER_ERROR);
@@ -61,6 +67,11 @@ export class UserController {
       }
       if (!ROLES_ALLOWED_IN_ADD_USER.includes(role as UserRoles)) {
         return errorResponse(res, 'Only Admin and Consultant can be added here. Client creation is done from Contacts.', undefined, StatusCodes.BAD_REQUEST);
+      }
+
+      const caller = (req as any).user;
+      if (caller.company_id !== companyId && !isPlatformAdmin(caller)) {
+        return errorResponse(res, 'You can only add users to your own workspace', undefined, StatusCodes.FORBIDDEN);
       }
 
       const result = await this.userService.addUserToCompany(userId, companyId, role, adminId);
