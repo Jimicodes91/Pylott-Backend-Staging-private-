@@ -28,6 +28,7 @@ import { AUDIT_TRAIL_ACTION, MetadataType, RedisPrefixKeyEnum, UserRoles } from 
 import Objection from 'objection';
 import { AdminSignupData, CompanyAdminSignpData, loginData, WorkspaceSignupData } from '@/shared/interface/user';
 import { generateToken } from '@/shared/utils/jwt';
+import { canAssignRole, roleNotAssignableMessage } from '@/shared/utils/role-policy';
 import {
   GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET,
@@ -758,6 +759,10 @@ export class AuthService {
       const admin = await this.userRepository.getById(adminId);
       if (!admin || (admin.role !== UserRoles.ADMIN && admin.role !== UserRoles.SUPER_ADMIN)) {
         throw new HttpError('Only company admins can send invitations', 403);
+      }
+
+      if (!canAssignRole(admin.role, role)) {
+        throw new HttpError(roleNotAssignableMessage(admin.role, role), StatusCodes.FORBIDDEN);
       }
 
       if (!admin.company_id) {
@@ -1597,8 +1602,14 @@ export class AuthService {
   public async inviteExistingUser(adminId: string, email: string, role: UserRoles) {
     try {
       const admin = await this.userRepository.getById(adminId);
+      if (!admin || (admin.role !== UserRoles.ADMIN && admin.role !== UserRoles.SUPER_ADMIN)) {
+        throw new HttpError('Only company admins can invite users', StatusCodes.FORBIDDEN);
+      }
       if (!admin.company_id) {
         throw new HttpError('Admin is not associated with a company', 400);
+      }
+      if (!canAssignRole(admin.role, role)) {
+        throw new HttpError(roleNotAssignableMessage(admin.role, role), StatusCodes.FORBIDDEN);
       }
 
       // Prevent admin from inviting their own email address

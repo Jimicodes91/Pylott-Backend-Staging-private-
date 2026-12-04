@@ -1,10 +1,12 @@
-import { injectable } from 'tsyringe';
+import { container, injectable } from 'tsyringe';
 import { Request, Response } from 'express';
 import { UserService } from './services/user.service';
 import { errorResponse, successResponse } from '@/shared/utils/api-response';
 import { StatusCodes } from 'http-status-codes';
 import { isPlatformAdmin } from '@/shared/middlewares/guard.middleware';
+import { canAssignRole, canManageMember, roleNotAssignableMessage } from '@/shared/utils/role-policy';
 import { ROLES_ALLOWED_IN_ADD_USER, UserRoles } from '@/shared/enums';
+import { UserCompanyRepository } from '@/repositories';
 
 @injectable()
 export class UserController {
@@ -70,6 +72,9 @@ export class UserController {
       }
 
       const caller = (req as any).user;
+      if (!canAssignRole(caller.role, role)) {
+        return errorResponse(res, roleNotAssignableMessage(caller.role, role), undefined, StatusCodes.FORBIDDEN);
+      }
       if (caller.company_id !== companyId && !isPlatformAdmin(caller)) {
         return errorResponse(res, 'You can only add users to your own workspace', undefined, StatusCodes.FORBIDDEN);
       }
@@ -100,6 +105,13 @@ export class UserController {
       const { userId, companyId } = req.params;
       if (!userId || !companyId) {
         return errorResponse(res, 'User ID and Company ID are required');
+      }
+
+      // Only the workspace owner removes members, and the owner can never be removed this way.
+      const caller = (req as any).user;
+      const membership: any = await container.resolve(UserCompanyRepository).getUserCompany(userId, companyId);
+      if (!isPlatformAdmin(caller) && !canManageMember(caller.role, membership?.role)) {
+        return errorResponse(res, 'Only the workspace owner can remove members, and the owner cannot be removed', undefined, StatusCodes.FORBIDDEN);
       }
 
       const result = await this.userService.removeUserFromCompany(userId, companyId);

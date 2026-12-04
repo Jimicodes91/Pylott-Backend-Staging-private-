@@ -17,5 +17,5 @@ export const userRoutes = (prefix: string, server: Server) => {
   // Multi-company routes
   server.post(`${prefix}/:userId/companies`, authenticateUser, authorizeRole([UserRoles.ADMIN]), userController.addUserToCompany);
   server.get(`${prefix}/:userId/companies`, authenticateUser, requireSelf('userId'), userController.getUserCompanies);
-  server.delete(`${prefix}/:userId/companies/:companyId`, authenticateUser, requireSameCompany('companyId', [UserRoles.ADMIN]), userController.removeUserFromCompany);
+  server.delete(`${prefix}/:userId/companies/:companyId`, authenticateUser, requireSameCompany('companyId', []), userController.removeUserFromCompany);
 };
