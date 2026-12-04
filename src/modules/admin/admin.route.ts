@@ -16,9 +16,10 @@ const sysAdminController = container.resolve(SysAdminController);
 const platformAdminOnly = [authenticateUser, requirePlatformAdmin];
 
 /**
- * Workspace owners also use two of these endpoints (their own team list and activating/deactivating
- * their own users). Activating/deactivating is allowed for a platform admin, or for the workspace
- * owner (super_admin) acting on a non-owner member of their own company.
+ * Workspace owners and admins also use two of these endpoints (their own team list and
+ * activating/deactivating their own members). Activating/deactivating is allowed for a platform
+ * admin, or for the owner/an admin acting on a non-owner member of their own company (not themselves).
+ * For workspace callers the controller switches the membership in that company, not the global account.
  */
 const userInCallersCompany = async (req: Request, _res: Response, next: NextFunction) => {
   const caller = (req as any).user;
@@ -26,8 +27,8 @@ const userInCallersCompany = async (req: Request, _res: Response, next: NextFunc
   const target = await container.resolve(UserRepository).findOne({ id: req.params.id });
   const membership: any = target && caller?.company_id ? await container.resolve(UserCompanyRepository).getUserCompany(target.id, caller.company_id) : null;
   const targetRole = membership?.role ?? target?.role;
-  if (!target || !membership || !canManageMember(caller?.role, targetRole)) {
-    return next(new HttpError('Access denied. Only the workspace owner can activate or deactivate members, and the owner cannot be deactivated.', 403));
+  if (!target || !membership || target.id === caller?.id || !canManageMember(caller?.role, targetRole)) {
+    return next(new HttpError('Access denied. You can only activate or deactivate other admins, consultants or clients in your workspace.', 403));
   }
   return next();
 };

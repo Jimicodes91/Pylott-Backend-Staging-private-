@@ -5,9 +5,11 @@ import { UserRoles } from '@/shared/enums';
  *
  * - super_admin: the workspace owner. Only created by workspace signup — it can never be given
  *   through an invite, "add user", or any other endpoint. One owner manages everyone else.
- * - The owner can add and remove every other kind of user (admin, consultant, client).
- * - An admin can bring in consultants and clients, but not other admins.
- * - Nobody can remove, deactivate or change a super_admin through the team-management endpoints.
+ * - Only the owner can add admins. Admins can bring in consultants and clients.
+ * - The owner and admins can deactivate/reactivate/remove admins and consultants (someone leaving).
+ * - The owner, admins and consultants can uninvite clients.
+ * - Nobody can remove, deactivate or change a super_admin through the team-management endpoints,
+ *   and nobody can deactivate or remove themselves.
  */
 const ASSIGNABLE_BY: Partial<Record<UserRoles, UserRoles[]>> = {
   [UserRoles.SUPER_ADMIN]: [UserRoles.ADMIN, UserRoles.CONSULTANT, UserRoles.CLIENT],
@@ -20,8 +22,20 @@ export const assignableRoles = (callerRole?: string): UserRoles[] => ASSIGNABLE_
 /** True when a caller with `callerRole` may invite/add someone as `targetRole`. */
 export const canAssignRole = (callerRole: string | undefined, targetRole: string | undefined): boolean => !!targetRole && assignableRoles(callerRole).includes(targetRole as UserRoles);
 
-/** True when the caller may remove, deactivate or reactivate a member whose role is `targetRole`. */
-export const canManageMember = (callerRole: string | undefined, targetRole: string | undefined): boolean => callerRole === UserRoles.SUPER_ADMIN && targetRole !== UserRoles.SUPER_ADMIN;
+const MEMBER_MANAGERS: string[] = [UserRoles.SUPER_ADMIN, UserRoles.ADMIN];
+const MANAGEABLE_MEMBERS: string[] = [UserRoles.ADMIN, UserRoles.CONSULTANT, UserRoles.CLIENT];
+
+/**
+ * True when the caller may remove, deactivate or reactivate a member whose role is `targetRole`
+ * (owner or admin acting on an admin, consultant or client — never on the owner).
+ * Callers must also refuse when the target is the caller themselves.
+ */
+export const canManageMember = (callerRole: string | undefined, targetRole: string | undefined): boolean =>
+  MEMBER_MANAGERS.includes(callerRole as string) && MANAGEABLE_MEMBERS.includes(targetRole as string);
+
+/** Roles that may uninvite (remove portal access for) a client. */
+export const CLIENT_UNINVITERS: UserRoles[] = [UserRoles.SUPER_ADMIN, UserRoles.ADMIN, UserRoles.CONSULTANT];
+export const canUninviteClient = (callerRole: string | undefined): boolean => CLIENT_UNINVITERS.includes(callerRole as UserRoles);
 
 export const roleNotAssignableMessage = (callerRole: string | undefined, targetRole: string | undefined): string => {
   if (targetRole === UserRoles.SUPER_ADMIN) return 'The workspace owner (super admin) role is only created at signup and cannot be given to anyone';

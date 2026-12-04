@@ -28,7 +28,8 @@ import { AUDIT_TRAIL_ACTION, MetadataType, RedisPrefixKeyEnum, UserRoles } from 
 import Objection from 'objection';
 import { AdminSignupData, CompanyAdminSignpData, loginData, WorkspaceSignupData } from '@/shared/interface/user';
 import { generateToken } from '@/shared/utils/jwt';
-import { canAssignRole, roleNotAssignableMessage } from '@/shared/utils/role-policy';
+import { canAssignRole, canUninviteClient, roleNotAssignableMessage } from '@/shared/utils/role-policy';
+import { UserCompany } from '@/models/user_company.model';
 import {
   GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET,
@@ -527,6 +528,11 @@ export class AuthService {
         throw new HttpError('Invalid email or password', 401);
       }
 
+      // Switched-off accounts can't log in (checked after the password so it doesn't reveal which emails exist).
+      if ((user.is_active as any) === false || (user.is_active as any) === 0 || !!user.is_blocked || !!user.deleted_at) {
+        throw new HttpError('Your account has been deactivated. Contact your organisation administrator.', StatusCodes.FORBIDDEN);
+      }
+
       const accessToken = jwt.sign(
         { userId: user.id, email: user.email, role: user.role },
         JWT_SECRET_KEY,
@@ -754,9 +760,22 @@ export class AuthService {
     }
   }
 
+  /**
+   * Loads the user performing an action, with their role in the organisation they're currently
+   * using (from user_companies), not the single global users.role. A user without an active
+   * membership in that organisation gets no role and no company, so every permission check fails.
+   */
+  private async getActor(userId: string) {
+    const user = await this.userRepository.getById(userId);
+    if (!user || !user.company_id) return user;
+    const membership = await this.userCompanyRepository.getUserCompany(user.id, user.company_id);
+    if (!membership || !membership.is_active) return Object.assign(user, { role: undefined, company_id: null });
+    return Object.assign(user, { role: membership.role });
+  }
+
   public async sendInvitation(adminId: string, email: string, role: UserRoles) {
     try {
-      const admin = await this.userRepository.getById(adminId);
+      const admin = await this.getActor(adminId);
       if (!admin || (admin.role !== UserRoles.ADMIN && admin.role !== UserRoles.SUPER_ADMIN)) {
         throw new HttpError('Only company admins can send invitations', 403);
       }
@@ -851,7 +870,7 @@ export class AuthService {
 
   /** Super Admin only: invite a new Admin to the workspace. */
   public async inviteAdmin(superAdminId: string, email: string) {
-    const inviter = await this.userRepository.getById(superAdminId);
+    const inviter = await this.getActor(superAdminId);
     if (!inviter || inviter.role !== UserRoles.SUPER_ADMIN) {
       throw new HttpError('Only Super Admin can invite Admins', 403);
     }
@@ -863,7 +882,7 @@ export class AuthService {
 
   /** Super Admin or Admin: invite a Consultant to the workspace. */
   public async inviteConsultant(inviterId: string, email: string) {
-    const inviter = await this.userRepository.getById(inviterId);
+    const inviter = await this.getActor(inviterId);
     if (!inviter) {
       throw new HttpError('User not found', 404);
     }
@@ -944,7 +963,7 @@ export class AuthService {
 
   /** Send client invite to a contact. (Requirement #5, #6.3, #6.4.) Super Admin can always send; Admin/Consultant need can_invite_clients. Consultant creates pending approval request; Admin/Super Admin with can_approve_client_invites can approve. */
   public async sendContactInvite(inviterUserId: string, contactId: string) {
-    const inviter = await this.userRepository.getById(inviterUserId);
+    const inviter = await this.getActor(inviterUserId);
     if (!inviter) {
       throw new HttpError('User not found', 404);
     }
@@ -1012,12 +1031,12 @@ export class AuthService {
   }
 
   public async uninviteContact(adminUserId: string, contactId: string) {
-    const admin = await this.userRepository.getById(adminUserId);
+    const admin = await this.getActor(adminUserId);
     if (!admin) {
       throw new HttpError('User not found', StatusCodes.NOT_FOUND);
     }
-    if (admin.role !== UserRoles.ADMIN && admin.role !== UserRoles.SUPER_ADMIN) {
-      throw new HttpError('Only Admin or Super Admin can uninvite contacts', StatusCodes.FORBIDDEN);
+    if (!canUninviteClient(admin.role)) {
+      throw new HttpError('Only the Super Admin, an Admin or a Consultant can uninvite clients', StatusCodes.FORBIDDEN);
     }
     if (!admin.company_id) {
       throw new HttpError('You are not associated with a company', StatusCodes.BAD_REQUEST);
@@ -1039,10 +1058,14 @@ export class AuthService {
       throw new HttpError('No user account found for this contact', StatusCodes.BAD_REQUEST);
     }
 
-    // Deactivate contact, user, and company membership
+    // Deactivate contact and this workspace's membership. The user account itself is only switched
+    // off when it has no other active workspace, so uninviting here can't lock them out elsewhere.
     await this.contactRepository.update({ id: contactId }, { status: 'Uninvited' });
-    await this.userRepository.update({ id: user.id }, { is_active: false });
     await this.userCompanyRepository.update({ user_id: user.id, company_id: admin.company_id }, { is_active: false } as any);
+    const otherMemberships = await this.userCompanyRepository.getUserCompanies(user.id);
+    if (!otherMemberships.some((m: any) => m.is_active && m.company_id !== admin.company_id)) {
+      await this.userRepository.update({ id: user.id }, { is_active: false });
+    }
 
     // Expire pending invitations for this contact's email in the company
     const pendingInvitations = await this.invitationRepository.findMany({
@@ -1098,7 +1121,7 @@ export class AuthService {
 
   /** Approve a client invite request: send the invite and set contact to Invited. (Super Admin or Admin with can_approve_client_invites.) */
   public async approveClientInviteRequest(approverUserId: string, requestId: string) {
-    const approver = await this.userRepository.getById(approverUserId);
+    const approver = await this.getActor(approverUserId);
     if (!approver?.company_id) {
       throw new HttpError('You are not associated with a company', StatusCodes.BAD_REQUEST);
     }
@@ -1139,7 +1162,7 @@ export class AuthService {
 
   /** Reject a client invite request. */
   public async rejectClientInviteRequest(approverUserId: string, requestId: string) {
-    const approver = await this.userRepository.getById(approverUserId);
+    const approver = await this.getActor(approverUserId);
     if (!approver?.company_id) {
       throw new HttpError('You are not associated with a company', StatusCodes.BAD_REQUEST);
     }
@@ -1166,7 +1189,7 @@ export class AuthService {
 
   /** Super Admin only: set can_invite_clients and/or can_approve_client_invites for a user in the workspace. */
   public async updateUserClientInvitePermissions(superAdminUserId: string, targetUserId: string, payload: { can_invite_clients?: boolean; can_approve_client_invites?: boolean }) {
-    const superAdmin = await this.userRepository.getById(superAdminUserId);
+    const superAdmin = await this.getActor(superAdminUserId);
     if (!superAdmin || superAdmin.role !== UserRoles.SUPER_ADMIN) {
       throw new HttpError('Only Super Admin can update client invite permissions', StatusCodes.FORBIDDEN);
     }
@@ -1197,9 +1220,12 @@ export class AuthService {
 
   /** Super Admin only: deactivate an admin or consultant in the workspace. They lose access until reactivated. */
   public async deactivateUser(superAdminId: string, userId: string) {
-    const superAdmin = await this.userRepository.getById(superAdminId);
-    if (!superAdmin || superAdmin.role !== UserRoles.SUPER_ADMIN) {
-      throw new HttpError('Only Super Admin can deactivate users', StatusCodes.FORBIDDEN);
+    const superAdmin = await this.getActor(superAdminId);
+    if (!superAdmin || (superAdmin.role !== UserRoles.SUPER_ADMIN && superAdmin.role !== UserRoles.ADMIN)) {
+      throw new HttpError('Only the Super Admin or an Admin can deactivate users', StatusCodes.FORBIDDEN);
+    }
+    if (superAdmin.id === userId) {
+      throw new HttpError('You cannot deactivate your own account', StatusCodes.BAD_REQUEST);
     }
     if (!superAdmin.company_id) {
       throw new HttpError('Super Admin is not associated with a company', StatusCodes.BAD_REQUEST);
@@ -1208,12 +1234,13 @@ export class AuthService {
     if (!target) {
       throw new HttpError('User not found', StatusCodes.NOT_FOUND);
     }
-    if (target.role !== UserRoles.ADMIN && target.role !== UserRoles.CONSULTANT) {
-      throw new HttpError('Only Admin or Consultant can be deactivated', StatusCodes.BAD_REQUEST);
-    }
     const membership = await this.userCompanyRepository.getUserCompany(userId, superAdmin.company_id);
     if (!membership) {
       throw new HttpError('User is not in this workspace', StatusCodes.BAD_REQUEST);
+    }
+    // The role that matters is the one in this workspace; the owner can never be deactivated.
+    if (membership.role !== UserRoles.ADMIN && membership.role !== UserRoles.CONSULTANT) {
+      throw new HttpError('Only Admin or Consultant can be deactivated', StatusCodes.BAD_REQUEST);
     }
     if (!membership.is_active) {
       throw new HttpError('User is already deactivated', StatusCodes.BAD_REQUEST);
@@ -1240,9 +1267,9 @@ export class AuthService {
 
   /** Super Admin only: reactivate an admin or consultant. They must set password again (email sent with link). */
   public async reactivateUser(superAdminId: string, userId: string) {
-    const superAdmin = await this.userRepository.getById(superAdminId);
-    if (!superAdmin || superAdmin.role !== UserRoles.SUPER_ADMIN) {
-      throw new HttpError('Only Super Admin can reactivate users', StatusCodes.FORBIDDEN);
+    const superAdmin = await this.getActor(superAdminId);
+    if (!superAdmin || (superAdmin.role !== UserRoles.SUPER_ADMIN && superAdmin.role !== UserRoles.ADMIN)) {
+      throw new HttpError('Only the Super Admin or an Admin can reactivate users', StatusCodes.FORBIDDEN);
     }
     if (!superAdmin.company_id) {
       throw new HttpError('Super Admin is not associated with a company', StatusCodes.BAD_REQUEST);
@@ -1251,11 +1278,15 @@ export class AuthService {
     if (!target) {
       throw new HttpError('User not found', StatusCodes.NOT_FOUND);
     }
-    const membership = await this.userCompanyRepository.getUserCompany(userId, superAdmin.company_id);
+    // Deactivation soft-deletes the membership, so look it up including deleted rows.
+    const membership: any = await UserCompany.query().where({ user_id: userId, company_id: superAdmin.company_id }).first();
     if (!membership) {
       throw new HttpError('User is not in this workspace', StatusCodes.BAD_REQUEST);
     }
-    if (membership.is_active) {
+    if (membership.role !== UserRoles.ADMIN && membership.role !== UserRoles.CONSULTANT) {
+      throw new HttpError('Only Admin or Consultant can be reactivated', StatusCodes.BAD_REQUEST);
+    }
+    if (membership.is_active && !membership.deleted_at) {
       throw new HttpError('User is already active', StatusCodes.BAD_REQUEST);
     }
 
@@ -1601,7 +1632,7 @@ export class AuthService {
 
   public async inviteExistingUser(adminId: string, email: string, role: UserRoles) {
     try {
-      const admin = await this.userRepository.getById(adminId);
+      const admin = await this.getActor(adminId);
       if (!admin || (admin.role !== UserRoles.ADMIN && admin.role !== UserRoles.SUPER_ADMIN)) {
         throw new HttpError('Only company admins can invite users', StatusCodes.FORBIDDEN);
       }
@@ -1739,7 +1770,7 @@ export class AuthService {
 
   public async getCompanyUsersWithStatus(adminId: string, companyId: string, page: number = 1, pageSize: number = 10) {
     try {
-      const admin = await this.userRepository.getById(adminId);
+      const admin = await this.getActor(adminId);
       if (!admin || (admin.role !== UserRoles.ADMIN && admin.role !== UserRoles.SUPER_ADMIN)) {
         throw new HttpError('Only company admins can view users', 403);
       }
@@ -1868,7 +1899,7 @@ export class AuthService {
 
   public async resendInvitation(adminId: string, email: string, role: UserRoles) {
     try {
-      const admin = await this.userRepository.getById(adminId);
+      const admin = await this.getActor(adminId);
       if (!admin || (admin.role !== UserRoles.ADMIN && admin.role !== UserRoles.SUPER_ADMIN)) {
         throw new HttpError('Only company admins can resend invitations', 403);
       }

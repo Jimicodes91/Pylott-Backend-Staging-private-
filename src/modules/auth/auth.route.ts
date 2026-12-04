@@ -5,14 +5,12 @@ import { AuthController } from './auth.controller';
 import { schemaValidator } from '@/shared/middlewares/validator.middleware';
 import {
   addClientValidator,
-  adminSignupValidationRule,
   completeRegistrationValidationRule,
   emailValidationRule,
   inviteEmailValidator,
   loginValidationRule,
   resetPasswordValidationRule,
   setPasswordWithTokenValidator,
-  signUpCompanyAdminValidator,
   updatePasswordValidatorRule,
   workspaceSignupValidator,
 } from '@/shared/validations/auth';
@@ -23,9 +21,8 @@ import { UserRoles } from '@/shared/enums';
 const authController = container.resolve(AuthController);
 
 export const authRoutes = (prefix: string, server: Server) => {
-  server.post(`${prefix}/admin-signup`, schemaValidator(adminSignupValidationRule), authController.signUpAdmin);
-
-  server.post(`${prefix}/company-admin-signup`, schemaValidator(signUpCompanyAdminValidator), authController.signUpCompanyAdmin);
+  // /admin-signup and /company-admin-signup were removed: they created admin accounts with no
+  // organisation and needed no login (security review X1). Organisations are created only through /signup.
 
   server.post(`${prefix}/signup`, schemaValidator(workspaceSignupValidator), authController.signUpWorkspace);
 

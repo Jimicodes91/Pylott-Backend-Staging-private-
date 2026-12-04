@@ -1,11 +1,13 @@
 import { Response, Request } from 'express';
-import { injectable } from 'tsyringe';
+import { container, injectable } from 'tsyringe';
 
 import { errorResponse, successResponse } from '@/shared/utils/api-response';
 import { SysAdminService, UserFilterOptions } from './admin.service';
 import { SubscriptionStatus } from '@/shared/utils/subscription.type';
 import { CompanyFilterOptions } from '@/shared/interface/company';
 import { StatusCodes } from 'http-status-codes';
+import { isPlatformAdmin } from '@/shared/middlewares/guard.middleware';
+import { UserCompanyRepository } from '@/repositories';
 
 @injectable()
 export class SysAdminController {
@@ -161,6 +163,15 @@ export class SysAdminController {
   public updateUserStatus = async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
+      const caller = (req as any).user;
+      if (!isPlatformAdmin(caller)) {
+        // Workspace owner/admin: switch the member's access to THIS workspace only, never their whole account.
+        const repo = container.resolve(UserCompanyRepository);
+        const membership: any = await repo.getUserCompany(id, caller.company_id);
+        if (!membership) return errorResponse(res, 'User is not in this workspace', undefined, StatusCodes.NOT_FOUND);
+        await repo.update({ user_id: id, company_id: caller.company_id }, { is_active: !membership.is_active } as any);
+        return successResponse(res, 'User status updated successfully', { id, is_active: !membership.is_active });
+      }
       const result: any = await this.sysAdminService.updateUserStatus(id);
       return successResponse(res, 'User status updated successfully', result);
     } catch (error: any) {

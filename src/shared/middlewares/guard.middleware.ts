@@ -5,10 +5,31 @@ import jwt from 'jsonwebtoken';
 import HttpError from '../utils/errorHandler';
 import { UserRoles } from '../enums';
 import { CustomRequest, UserPayload } from '../interface';
-import { UserRepository } from '@/repositories';
+import { CompanyRepository, UserCompanyRepository, UserRepository } from '@/repositories';
 import { JWT_SECRET_KEY } from '@/config/env';
 
 const userRepo = container.resolve(UserRepository);
+const userCompanyRepo = container.resolve(UserCompanyRepository);
+const companyRepo = container.resolve(CompanyRepository);
+
+/**
+ * The few requests a logged-in user may make while they don't belong to any active organisation:
+ * logging out, switching to another organisation they belong to, creating their own organisation,
+ * and reading/updating their own profile. Everything else needs an active membership.
+ */
+const NO_WORKSPACE_ALLOWED: Array<[string, RegExp]> = [
+  ['POST', /^\/api\/v1\/auth\/logout\/?$/],
+  ['POST', /^\/api\/v1\/auth\/switch-organization\/?$/],
+  ['POST', /^\/api\/v1\/company\/create\/[^/]+\/?$/],
+  ['GET', /^\/api\/v1\/user\/[^/]+(\/companies)?\/?$/],
+  ['PUT', /^\/api\/v1\/user\/profile\/[^/]+\/?$/],
+];
+const allowedWithoutWorkspace = (req: Request) => {
+  const path = (req.originalUrl || '').split('?')[0];
+  return NO_WORKSPACE_ALLOWED.some(([method, pattern]) => req.method === method && pattern.test(path));
+};
+
+const isSwitchedOff = (value: unknown) => value === false || value === 0;
 
 // Fixed middleware with no return value
 export const authenticateUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -34,7 +55,40 @@ export const authenticateUser = async (req: Request, res: Response, next: NextFu
       return next(new HttpError('User not found.', 404));
     }
 
-    (req as any).user = { ...decoded, ...user };
+    // A switched-off account loses access immediately, even with a login token that hasn't expired.
+    if (isSwitchedOff(user.is_active) || !!user.is_blocked) {
+      return next(new HttpError('Your account has been deactivated. Contact your organisation administrator.', 401));
+    }
+
+    // Permissions come from the user's ACTIVE membership in the organisation they're using now,
+    // not from the single users.role (a person can be an owner in one firm and a client in another).
+    let role: string | undefined = user.role;
+    let companyId: string | null = user.company_id || null;
+
+    let membership: any = companyId ? await userCompanyRepo.getUserCompany(user.id, companyId) : null;
+    if (!membership || isSwitchedOff(membership.is_active)) {
+      // Not (or no longer) active in their last organisation: fall back to another active one, if any.
+      const active: any[] = await userCompanyRepo.getUserCompanies(user.id);
+      membership = active.find((m) => !isSwitchedOff(m.is_active)) || null;
+      companyId = membership?.company_id || null;
+      if (companyId && companyId !== user.company_id) await userRepo.update({ id: user.id }, { company_id: companyId });
+    }
+
+    if (companyId) {
+      role = membership.role || user.role;
+      const company: any = await companyRepo.getById(companyId);
+      if (!company || company.deleted_at || isSwitchedOff(company.is_active)) {
+        return next(new HttpError('Your organisation has been deactivated. Contact Pylott support.', 403));
+      }
+    }
+
+    const effectiveUser = { ...decoded, ...user, role, company_id: companyId };
+
+    if (!companyId && !isPlatformAdmin(effectiveUser) && !allowedWithoutWorkspace(req)) {
+      return next(new HttpError('You are not an active member of an organisation.', 403));
+    }
+
+    (req as any).user = effectiveUser;
 
     return next();
   } catch (error: any) {

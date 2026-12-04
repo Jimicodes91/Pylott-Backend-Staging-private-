@@ -1,8 +1,8 @@
-import { CompanyRepository, UserRepository } from '@/repositories';
+import { CompanyRepository, UserCompanyRepository, UserRepository } from '@/repositories';
 import { SubscriptionRepository } from '@/repositories/subscription.repository';
 import { CompanySignupData } from '@/shared/interface/company';
 import HttpError from '@/shared/utils/errorHandler';
-import { inject, injectable } from 'tsyringe';
+import { container, inject, injectable } from 'tsyringe';
 import { AUDIT_TRAIL_ACTION, UserRoles } from '@/shared/enums';
 import { AuditTrailService } from '@/modules/audit_trail/services/audit_trail.service';
 
@@ -34,9 +34,18 @@ export class CompanyService {
         delete companyData.state;
       }
 
-      // Create the company in the database
+      // One organisation per owner: someone already active in an organisation can't create another here.
+      const userCompanyRepository = container.resolve(UserCompanyRepository);
+      const activeMemberships = await userCompanyRepository.getUserCompanies(adminId);
+      if (activeMemberships.length > 0) {
+        throw new HttpError('You already belong to an organisation', 400);
+      }
+
+      // Create the company in the database; its creator becomes the owner (super_admin) through a
+      // membership row, which is what every permission check reads.
       const company = await this.companyRepository.create(companyData);
-      await this.userRepository.update({ id: adminId }, { company_id: company.id });
+      await this.userRepository.update({ id: adminId }, { company_id: company.id, role: UserRoles.SUPER_ADMIN });
+      await userCompanyRepository.addUserToCompany(adminId, company.id, UserRoles.SUPER_ADMIN);
 
       // Log company creation activity
       this.auditTrailService.createEvent(
@@ -54,7 +63,7 @@ export class CompanyService {
       return company;
     } catch (error: any) {
       console.log(error);
-      throw new HttpError(error.message || 'Failed to create company', 500);
+      throw new HttpError(error.message || 'Failed to create company', error.statusCode || 500);
     }
   }
 

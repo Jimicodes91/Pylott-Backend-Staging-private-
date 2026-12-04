@@ -107,11 +107,11 @@ export class UserController {
         return errorResponse(res, 'User ID and Company ID are required');
       }
 
-      // Only the workspace owner removes members, and the owner can never be removed this way.
+      // The owner or an admin removes members; the owner can never be removed, and nobody removes themselves.
       const caller = (req as any).user;
       const membership: any = await container.resolve(UserCompanyRepository).getUserCompany(userId, companyId);
-      if (!isPlatformAdmin(caller) && !canManageMember(caller.role, membership?.role)) {
-        return errorResponse(res, 'Only the workspace owner can remove members, and the owner cannot be removed', undefined, StatusCodes.FORBIDDEN);
+      if (!isPlatformAdmin(caller) && (caller.id === userId || !canManageMember(caller.role, membership?.role))) {
+        return errorResponse(res, 'You cannot remove this member (the owner and your own account cannot be removed)', undefined, StatusCodes.FORBIDDEN);
       }
 
       const result = await this.userService.removeUserFromCompany(userId, companyId);
