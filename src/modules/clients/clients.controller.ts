@@ -18,7 +18,7 @@ export class ClientController {
       const clientId = req.params.id;
       if (!clientId) return errorResponse(res, 'Client ID required');
 
-      const details = await this.clientService.getClientDetails(clientId);
+      const details = await this.clientService.getClientDetails((req as any).user.company_id, clientId);
       return successResponse(res, 'Client details retrieved', details);
     } catch (error: any) {
       return errorResponse(res, error.message, error.message, StatusCodes.INTERNAL_SERVER_ERROR);
@@ -26,7 +26,8 @@ export class ClientController {
   };
   public getTopClients = async (req: Request, res: Response) => {
     try {
-      const companyId = req.params.companyId;
+      // Always the caller's own company, whatever the URL says (security review X7).
+      const companyId = (req as any).user.company_id;
       if (!companyId) return errorResponse(res, 'Company ID required');
 
       const clients = await this.clientService.getTopClients(companyId);
@@ -40,7 +41,7 @@ export class ClientController {
       const clientId = req.params.id;
       if (!clientId) return errorResponse(res, 'Client ID required');
 
-      const client = await this.clientService.getClientById(clientId);
+      const client = await this.clientService.getClientById((req as any).user.company_id, clientId);
       return successResponse(res, 'Client retrieved', client);
     } catch (error: any) {
       return errorResponse(res, error.message, error.message, StatusCodes.INTERNAL_SERVER_ERROR);

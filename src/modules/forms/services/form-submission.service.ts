@@ -18,7 +18,10 @@ export class FormSubmissionService {
   async create(data: CreateSubmissionDto): Promise<ServiceType> {
     try {
       // Validate task exists and has native form mode
-      const task = await ProjectTask.query().findById(data.task_id);
+      // The task must belong to the caller's company (security review X6).
+      const task = await ProjectTask.query()
+        .findById(data.task_id)
+        .where({ company_id: (data as any).company_id });
       if (!task) {
         return { status: false, message: 'Task not found', statusCode: StatusCodes.NOT_FOUND };
       }

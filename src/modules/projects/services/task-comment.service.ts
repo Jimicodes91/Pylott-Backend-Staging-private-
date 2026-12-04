@@ -177,7 +177,8 @@ export class TaskCommentService {
 
   async deleteComment(user: UserModelType, commentId: string): Promise<ServiceType> {
     try {
-      const comment = await TaskComment.query().findById(commentId).whereNull('deleted_at');
+      // Scoped to the caller's company (security review X7).
+      const comment = await TaskComment.query().findById(commentId).where({ company_id: user.company_id }).whereNull('deleted_at');
       if (!comment) {
         return { status: false, message: 'Comment not found', statusCode: StatusCodes.NOT_FOUND };
       }

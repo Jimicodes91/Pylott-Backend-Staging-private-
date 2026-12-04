@@ -72,14 +72,16 @@ export class NativeformsController {
   };
 
   getSubmissionsByProject = async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user as UserModelType;
     const { projectId } = req.params;
-    const result = await this.submissionService.getByProject(projectId);
+    const result = await this.submissionService.getByProject(user.company_id, projectId);
     return genericResponse({ res, data: result, statusCode: result.statusCode });
   };
 
   checkSubmission = async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user as UserModelType;
     const { formLinkId, projectId } = req.params;
-    const result = await this.submissionService.checkSubmission(formLinkId, projectId);
+    const result = await this.submissionService.checkSubmission(user.company_id, formLinkId, projectId);
     return genericResponse({ res, data: result, statusCode: result.statusCode });
   };
 
@@ -87,7 +89,7 @@ export class NativeformsController {
     const user = req.user as UserModelType;
     const { id } = req.params;
     const { status } = req.body;
-    const result = await this.submissionService.updateSubmissionStatus(id, status, user.id);
+    const result = await this.submissionService.updateSubmissionStatus(user.company_id, id, status, user.id);
     return genericResponse({ res, data: result, statusCode: result.statusCode });
   };
 

@@ -8,11 +8,14 @@ import HttpError from '@/shared/utils/errorHandler';
 import { FormsController } from './forms.controller';
 import { FormTemplate } from './models/form-template.model';
 
-/** Field edits must target a template owned by the caller's workspace (system templates: platform admins only). */
+/** Template sub-resources (fields, versions) must belong to the caller's workspace; system templates are read-only. */
 const templateInCallersCompany = async (req: Request, _res: Response, next: NextFunction) => {
   const user = (req as any).user;
   const template = await FormTemplate.query().findById(req.params.template_id);
-  if (!template || (template.company_id !== user?.company_id && !isPlatformAdmin(user))) {
+  const own = !!template && template.company_id === user?.company_id;
+  // Shared system templates (no company) can be read by anyone, but only changed by platform admins.
+  const sharedRead = !!template && !template.company_id && req.method === 'GET';
+  if (!template || (!own && !sharedRead && !isPlatformAdmin(user))) {
     return next(new HttpError('Template not found', 404));
   }
   return next();
@@ -39,8 +42,8 @@ export const formsRoutes = (prefix: string, server: Server) => {
   server.delete(`${prefix}/templates/:template_id/fields/:field_id`, authGuard, templateInCallersCompany, formsController.deleteField);
 
   // Versions
-  server.get(`${prefix}/templates/:template_id/versions`, authGuard, formsController.getVersions);
-  server.get(`${prefix}/templates/:template_id/versions/:version_number`, authGuard, formsController.getVersion);
+  server.get(`${prefix}/templates/:template_id/versions`, authGuard, templateInCallersCompany, formsController.getVersions);
+  server.get(`${prefix}/templates/:template_id/versions/:version_number`, authGuard, templateInCallersCompany, formsController.getVersion);
 
   // Submissions
   server.post(`${prefix}/submissions`, authGuard, formsController.createSubmission);

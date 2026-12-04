@@ -9,18 +9,18 @@ export class ClientRepository extends BaseRepository<ClientModelType, Client> {
     super(Client);
   }
 
-  public async getClientWithDetails(clientId: string) {
-    return this.model.query().findById(clientId).withGraphFetched('[user, projects]');
+  public async getClientWithDetails(companyId: string, clientId: string) {
+    return this.model.query().findById(clientId).where({ company_id: companyId }).whereNull('deleted_at').withGraphFetched('[user, projects]');
   }
 
   public async getClientsWhereIn(clientIds: [string]) {
     return this.model.query().whereIn('id', clientIds).whereNull('deleted_at').withGraphFetched('[user]');
   }
 
-  public async getTopClients() {
-    return this.model.query().whereNull('deleted_at').withGraphFetched('[user, projects]').orderBy('projects.length', 'desc').limit(10);
+  public async getTopClients(companyId: string) {
+    return this.model.query().where({ company_id: companyId }).whereNull('deleted_at').withGraphFetched('[user, projects]').orderBy('projects.length', 'desc').limit(10);
   }
-  public async getClientById(userId: string) {
-    return this.model.query().where('user_id', userId).whereNull('deleted_at').withGraphFetched('[user]');
+  public async getClientById(companyId: string, userId: string) {
+    return this.model.query().where({ user_id: userId, company_id: companyId }).whereNull('deleted_at').withGraphFetched('[user]');
   }
 }
