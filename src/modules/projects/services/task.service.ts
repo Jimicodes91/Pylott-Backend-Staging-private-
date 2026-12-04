@@ -972,8 +972,18 @@ export class TaskService {
     }
   }
 
-  async deleteTask(project_id: string, task_id: string): Promise<ServiceType> {
+  async deleteTask(company_id: string, project_id: string, task_id: string): Promise<ServiceType> {
     try {
+      // Only delete tasks that belong to the caller's workspace.
+      const task = await this.projectTaskRepository.getTaskById(company_id, project_id, task_id);
+      if (!task) {
+        return {
+          status: false,
+          message: 'Task not found',
+          statusCode: StatusCodes.NOT_FOUND,
+        };
+      }
+
       await Objection.Model.transaction(async (trx) => {
         await this.projectTaskRepository.delete({ project_id, id: task_id }, false, trx);
         await this.projectTaskAssigneesRepository.delete({ task_id, project_id, deleted_at: null }, false, trx);
@@ -1205,9 +1215,9 @@ export class TaskService {
    * Map legacy 'pending' status to 'sent' at the application layer.
    * All other values pass through unchanged.
    */
-  private normalizeTaskStatus(status: string): string {
-    if (status === 'pending') return 'sent';
-    return status;
+  private normalizeTaskStatus(status: string): ProjectTaskStatus {
+    if (status === 'pending') return ProjectTaskStatus.SENT;
+    return status as ProjectTaskStatus;
   }
 
   private async updateTaskAssignees(payload: { task_id: string; project_id: string; company_id: string; current_assignees: ProjectTaskAssignees[]; new_assignees: string[] }): Promise<void> {

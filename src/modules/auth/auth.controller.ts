@@ -320,7 +320,9 @@ export class AuthController {
   };
   public addClient = async (req: Request, res: Response) => {
     try {
-      const { name, email, companyId } = req.body;
+      const { name, email } = req.body;
+      // The client is always added to the caller's own workspace.
+      const companyId = (req as any).user?.company_id;
       if (!name || !email || !companyId) {
         return errorResponse(res, 'Name, email, and company ID are required');
       }
@@ -334,7 +336,9 @@ export class AuthController {
 
   public updatePassword = async (req: Request, res: Response) => {
     try {
-      const { userId, currentPassword, newPassword } = req.body;
+      const { currentPassword, newPassword } = req.body;
+      // Only the logged-in user can change their own password.
+      const userId = (req as any).user?.id;
       if (!userId || !currentPassword || !newPassword) {
         return errorResponse(res, 'User ID, current password, and new password are required');
       }

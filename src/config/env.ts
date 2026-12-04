@@ -62,8 +62,8 @@ export const mail = {
     sender: process.env.SMTP_SENDER,
   },
   nodemailer: {
-    user: process.env.NODEMAILER_USER || 'emmp.org.ng@gmail.com',
-    pass: process.env.NODEMAILER_PASSWORD || 'mjoh xzgs nzya lbum',
+    user: process.env.NODEMAILER_USER,
+    pass: process.env.NODEMAILER_PASSWORD,
     mail: process.env.NODEMAILER_MAIL || 'gmail',
     host: process.env.NODEMAILER_HOST || 'smtp.gmail.com',
     secure: false,
@@ -71,11 +71,29 @@ export const mail = {
   },
 };
 export const CLOUDINARY_CONFIG = {
-  CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || 'desa6uqit',
-  API_KEY: process.env.CLOUDINARY_API_KEY || '624183161279294',
-  API_SECRET: process.env.CLOUDINARY_API_SECRET || 'D1ymqDv1kIOk1E_51a2vPkJEWMA',
+  CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
+  API_KEY: process.env.CLOUDINARY_API_KEY,
+  API_SECRET: process.env.CLOUDINARY_API_SECRET,
 };
-export const JWT_SECRET_KEY = process.env.JWT_SECRET || 'kbsbdabdjabkdjshudeuwhhnnm,asdnkjashdasddsad';
+const isLocalEnv = ['development', 'test'].includes(process.env.NODE_ENV || 'development');
+
+/**
+ * JWT signing secret. Required outside local development: a hard-coded fallback would let anyone
+ * who has seen the source code forge login tokens. Locally, a random secret is generated per process
+ * (tokens stop working after a restart) unless JWT_SECRET is set in .env.
+ */
+export const JWT_SECRET_KEY: string = (() => {
+  if (process.env.JWT_SECRET) {
+    if (process.env.JWT_SECRET.length < 32) console.warn('⚠️  JWT_SECRET is shorter than 32 characters — use a longer random value');
+    return process.env.JWT_SECRET;
+  }
+  if (!isLocalEnv) {
+    throw new Error('JWT_SECRET must be set when NODE_ENV is not development/test');
+  }
+  console.warn('⚠️  JWT_SECRET is not set — using a random development-only secret');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require('crypto').randomBytes(48).toString('hex');
+})();
 
 export const storage = {
   cloudinary: {
@@ -108,10 +126,11 @@ export const documentUpload = {
 export const FRONTEND_URL = process.env.FRONTEND_URL || 'https://pylott-staging-frontend.onrender.com';
 
 export const TOKEN_EXPIRATION_MS = 5 * 60 * 60 * 1000; // 5 hours
-export const PASSWORD_RESET_TOKEN_LENGTH = 15;
+export const PASSWORD_RESET_TOKEN_LENGTH = 32;
+export const PASSWORD_RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 export const TEMP_PASSWORD_LENGTH = 8;
 export const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '653485325620-j99cl2a2c48054rr4725ot7ub9j8mb85.apps.g';
-export const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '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';
+export const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 
 export const calender = {
   api_key: process.env.CALCOM_API_KEY ?? 'https://api.cal.com/v2',

@@ -21,11 +21,11 @@ interface UserType {
 interface Metadata {
   id?: string;
   company_id: string;
-  type: string;
+  type: MetadataType;
   name: string;
   description?: string;
   is_system?: boolean;
-  deleted_at?: Date | null;
+  deleted_at?: string | null;
 }
 import { ServiceType } from '@/shared/types/general.type';
 import { AUDIT_TRAIL_ACTION, EmailSubject, MetadataType, ProjectTaskStatus } from '@/shared/enums';

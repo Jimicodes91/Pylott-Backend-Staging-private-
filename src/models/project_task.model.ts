@@ -8,6 +8,7 @@ export class ProjectTask extends BaseModel {
   static tableName = 'project_tasks';
 
   project_id: string;
+  project_type_id?: string;
   company_id: string;
   author_id: string;
   task_type_id: string;

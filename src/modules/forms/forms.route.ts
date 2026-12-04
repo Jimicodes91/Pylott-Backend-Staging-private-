@@ -1,8 +1,22 @@
 import { container } from 'tsyringe';
 
-import { authenticateUser as authGuard } from '@/shared/middlewares/guard.middleware';
+import { NextFunction, Request, Response } from 'express';
+
+import { authenticateUser as authGuard, isPlatformAdmin } from '@/shared/middlewares/guard.middleware';
 import { Server } from '@/shared/types/http.type';
+import HttpError from '@/shared/utils/errorHandler';
 import { FormsController } from './forms.controller';
+import { FormTemplate } from './models/form-template.model';
+
+/** Field edits must target a template owned by the caller's workspace (system templates: platform admins only). */
+const templateInCallersCompany = async (req: Request, _res: Response, next: NextFunction) => {
+  const user = (req as any).user;
+  const template = await FormTemplate.query().findById(req.params.template_id);
+  if (!template || (template.company_id !== user?.company_id && !isPlatformAdmin(user))) {
+    return next(new HttpError('Template not found', 404));
+  }
+  return next();
+};
 
 const formsController = container.resolve(FormsController);
 
@@ -19,10 +33,10 @@ export const formsRoutes = (prefix: string, server: Server) => {
   server.post(`${prefix}/templates/:template_id/publish`, authGuard, formsController.publishTemplate);
 
   // Field CRUD (reorder must come before :field_id to avoid param matching)
-  server.patch(`${prefix}/templates/:template_id/fields/reorder`, authGuard, formsController.reorderFields);
-  server.post(`${prefix}/templates/:template_id/fields`, authGuard, formsController.createField);
-  server.patch(`${prefix}/templates/:template_id/fields/:field_id`, authGuard, formsController.updateField);
-  server.delete(`${prefix}/templates/:template_id/fields/:field_id`, authGuard, formsController.deleteField);
+  server.patch(`${prefix}/templates/:template_id/fields/reorder`, authGuard, templateInCallersCompany, formsController.reorderFields);
+  server.post(`${prefix}/templates/:template_id/fields`, authGuard, templateInCallersCompany, formsController.createField);
+  server.patch(`${prefix}/templates/:template_id/fields/:field_id`, authGuard, templateInCallersCompany, formsController.updateField);
+  server.delete(`${prefix}/templates/:template_id/fields/:field_id`, authGuard, templateInCallersCompany, formsController.deleteField);
 
   // Versions
   server.get(`${prefix}/templates/:template_id/versions`, authGuard, formsController.getVersions);

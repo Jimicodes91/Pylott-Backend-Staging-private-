@@ -248,9 +248,10 @@ export class ProjectController {
   };
 
   deleteTask = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const user = req.user as UserModelType;
     const { project_id, task_id } = req.params;
 
-    const { statusCode = null, ...others } = await this.taskService.deleteTask(project_id, task_id);
+    const { statusCode = null, ...others } = await this.taskService.deleteTask(user.company_id, project_id, task_id);
     genericResponse({ res, data: others, statusCode });
   };
 
