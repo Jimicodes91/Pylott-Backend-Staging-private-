@@ -16,6 +16,7 @@ import { MetricsService } from './services/metrics.service';
 import { ObjectLiteral } from '@/shared/types/general.type';
 import { TaskActivityLog } from '@/models/task_activity_log.model';
 import { isClientRole } from '@/shared/middlewares/guard.middleware';
+import { StatusCodes } from 'http-status-codes';
 
 /** Clients see only documents marked visible to them, wherever a project payload carries documents. */
 const hideInternalDocuments = (data: any) => {
@@ -398,6 +399,20 @@ export class ProjectController {
     const { is_pinned } = req.body as Pick<CreateNote, 'is_pinned'>;
 
     const { statusCode = null, ...others } = await this.noteService.toggleNotePinStatus(user, project_id, note_id, !!is_pinned);
+    genericResponse({ res, data: others, statusCode });
+  };
+
+  setNoteVisibility = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const user = req.user as UserModelType;
+    const { project_id, note_id } = req.params;
+    const { is_visible_to_client } = req.body as { is_visible_to_client?: unknown };
+
+    if (typeof is_visible_to_client !== 'boolean') {
+      genericResponse({ res, data: { status: false, message: 'is_visible_to_client must be true or false' }, statusCode: StatusCodes.BAD_REQUEST });
+      return;
+    }
+
+    const { statusCode = null, ...others } = await this.noteService.setNoteVisibility(user, project_id, note_id, is_visible_to_client);
     genericResponse({ res, data: others, statusCode });
   };
 

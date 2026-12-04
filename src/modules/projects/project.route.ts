@@ -106,6 +106,8 @@ export const projectCoreRoutes = (prefix: string, server: Server) => {
   server.patch(`${prefix}/:project_id/notes/:note_id/pin-state`, authGuard, staffOnly, schemaValidator(toggleNotePinValidationRules), async (req, res) =>
     (await getProjectController()).toggleNotePin(req, res),
   );
+  // Staff choose whether a note shows in the client portal.
+  server.patch(`${prefix}/:project_id/notes/:note_id/visibility`, authGuard, staffOnly, async (req, res) => (await getProjectController()).setNoteVisibility(req, res));
 
   /**
    * Comments

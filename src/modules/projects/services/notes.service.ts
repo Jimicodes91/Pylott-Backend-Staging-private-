@@ -197,6 +197,27 @@ export class NotesService {
     }
   }
 
+  /** Staff choose whether a note shows in the client portal. Scoped to the caller's company and project. */
+  async setNoteVisibility(user: UserModelType, project_id: string, note_id: string, isVisibleToClient: boolean): Promise<ServiceType> {
+    try {
+      const note = await this.notesRepository.findOne({ id: note_id, project_id, company_id: user.company_id, deleted_at: null });
+      if (!note) {
+        return { status: false, message: 'Note not found', statusCode: StatusCodes.NOT_FOUND };
+      }
+
+      await this.notesRepository.update({ id: note_id }, { is_visible_to_client: isVisibleToClient });
+
+      return {
+        status: true,
+        message: isVisibleToClient ? 'Note is now visible to the client' : 'Note is now internal',
+        data: { id: note_id, is_visible_to_client: isVisibleToClient },
+      };
+    } catch (error) {
+      console.log(`${this.traceId} Error occurred setting note visibility ===> ${JSON.stringify({ project_id, note_id, err_msg: error?.message })}`);
+      return { status: false, message: 'An error occurred, please try again later', statusCode: StatusCodes.INTERNAL_SERVER_ERROR };
+    }
+  }
+
   async toggleNotePinStatus(user: UserModelType, project_id: string, note_id: string, pinStatus: boolean): Promise<ServiceType> {
     try {
       const project = await this.projectRepository.findOne({
