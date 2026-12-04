@@ -15,6 +15,15 @@ import { TypeService } from './services/type.service';
 import { MetricsService } from './services/metrics.service';
 import { ObjectLiteral } from '@/shared/types/general.type';
 import { TaskActivityLog } from '@/models/task_activity_log.model';
+import { isClientRole } from '@/shared/middlewares/guard.middleware';
+
+/** Clients see only documents marked visible to them, wherever a project payload carries documents. */
+const hideInternalDocuments = (data: any) => {
+  const projects = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : data ? [data?.project ?? data] : [];
+  for (const p of projects) {
+    if (p && Array.isArray(p.documents)) p.documents = p.documents.filter((d: any) => !!d.is_visible_to_client);
+  }
+};
 
 @injectable()
 export class ProjectController {
@@ -119,15 +128,18 @@ export class ProjectController {
     const company_id = req.user.company_id;
     const { status, client_id, consultant_id, project_type_id, search } = req.query;
 
+    // A client only ever lists their own projects, whatever the request asks for.
+    const isClient = isClientRole(req.user?.role);
     const filters = {
       status: status as string,
-      client_id: client_id as string,
+      client_id: isClient ? (req.user.id as string) : (client_id as string),
       consultant_id: consultant_id as string,
       project_type_id: project_type_id as string,
       search: search as string,
     };
 
     const { statusCode = null, ...others } = await this.projectService.getAllProjects(company_id, filters);
+    if (isClient) hideInternalDocuments(others.data);
     return genericResponse({ res, data: others, statusCode });
   };
 
@@ -144,6 +156,7 @@ export class ProjectController {
     const { project_id } = req.params;
 
     const { statusCode = null, ...others } = await this.projectService.getProject(company_id, project_id);
+    if (isClientRole(req.user?.role)) hideInternalDocuments(others.data);
     return genericResponse({ res, data: others, statusCode });
   };
 
@@ -392,7 +405,7 @@ export class ProjectController {
     const user = req.user as UserModelType;
     const { project_id } = req.params;
 
-    const { statusCode = null, ...others } = await this.noteService.getAllNotes(project_id, user.company_id, user.id);
+    const { statusCode = null, ...others } = await this.noteService.getAllNotes(project_id, user.company_id, user.id, isClientRole(user.role));
     genericResponse({ res, data: others, statusCode });
   };
 
@@ -400,7 +413,7 @@ export class ProjectController {
     const user = req.user as UserModelType;
     const { project_id, note_id } = req.params;
 
-    const { statusCode = null, ...others } = await this.noteService.getNoteDetails(project_id, user.company_id, note_id);
+    const { statusCode = null, ...others } = await this.noteService.getNoteDetails(project_id, user.company_id, note_id, isClientRole(user.role));
     genericResponse({ res, data: others, statusCode });
   };
 

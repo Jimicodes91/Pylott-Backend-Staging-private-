@@ -14,6 +14,8 @@ export class ProjectNotes extends BaseModel {
   content: string;
   metadata?: string;
   is_pinned?: boolean;
+  /** Internal by default; staff mark a note for the client to see it in the portal. */
+  is_visible_to_client?: boolean;
 
   static relationMappings = (): ModelsRelationMapping => ({
     document: {

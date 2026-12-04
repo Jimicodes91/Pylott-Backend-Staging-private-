@@ -165,7 +165,7 @@ export class EventService {
   public async updateEvent(user: UserType, event_id: string, project_id: string, payload: Partial<EventDto>): Promise<ServiceType> {
     const company_id = user.company_id;
     try {
-      const record = await this.eventRepository.findOne({ project_id, id: event_id, deleted_at: null });
+      const record = await this.eventRepository.findOne({ project_id, id: event_id, company_id: user.company_id, deleted_at: null });
       if (!record) return { status: false, message: 'Event not found', statusCode: 404 };
 
       if (payload.event_type_id) {
@@ -241,8 +241,10 @@ export class EventService {
 
   public async getEventDetails(user: UserType, event_id: string, project_id: string): Promise<ServiceType> {
     try {
-      const record = await this.eventRepository.findOne({ project_id, id: event_id, deleted_at: null });
-      if (!record) return { status: false, message: 'Event not found', statusCode: 404 };
+      // Scoped to the caller's company (X6); clients only see client-visible events.
+      const record = await this.eventRepository.findOne({ project_id, id: event_id, company_id: user.company_id, deleted_at: null });
+      const isClient = user.role?.toLowerCase() === 'client';
+      if (!record || (isClient && !record.is_visible_to_client)) return { status: false, message: 'Event not found', statusCode: 404 };
 
       const formattedStartTime = dayjs(record.start_datetime).format('MMM DD YY, ha').toLowerCase();
       const formattedEndTime = dayjs(record.end_datetime).format('MMM DD YY, ha').toLowerCase();
@@ -304,7 +306,7 @@ export class EventService {
 
   public async deleteEvent(user: UserType, event_id: string, project_id: string): Promise<ServiceType> {
     try {
-      const record = await this.eventRepository.findOne({ project_id, id: event_id, deleted_at: null });
+      const record = await this.eventRepository.findOne({ project_id, id: event_id, company_id: user.company_id, deleted_at: null });
 
       if (!record) return { status: false, message: 'Event not found', statusCode: 404 };
 
@@ -438,7 +440,7 @@ export class EventService {
    */
   public async respondToEventInvite(user: UserType, event_id: string, project_id: string, response: 'accepted' | 'declined' | 'tentative'): Promise<ServiceType> {
     try {
-      const record = await this.eventRepository.findOne({ project_id, id: event_id, deleted_at: null });
+      const record = await this.eventRepository.findOne({ project_id, id: event_id, company_id: user.company_id, deleted_at: null });
       if (!record)
         return {
           status: false,

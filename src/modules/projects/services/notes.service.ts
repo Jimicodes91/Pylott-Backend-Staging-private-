@@ -51,6 +51,7 @@ export class NotesService {
         metadata: JSON.stringify({ mentions: payload.mentions ?? [] }),
         project_id,
         is_pinned: payload?.is_pinned,
+        is_visible_to_client: payload?.is_visible_to_client === true,
       };
 
       const documentData: Partial<DocumentsModelType> = {
@@ -123,9 +124,11 @@ export class NotesService {
     }
   }
 
-  async getAllNotes(project_id: string, company_id: string, user_id: string): Promise<ServiceType> {
+  async getAllNotes(project_id: string, company_id: string, user_id: string, isClient = false): Promise<ServiceType> {
     try {
-      const notes = await this.notesRepository.getAllNotes(company_id, project_id);
+      const allNotes = await this.notesRepository.getAllNotes(company_id, project_id);
+      // Clients only see notes staff marked for them (security review I3).
+      const notes = isClient ? allNotes.filter((n: any) => !!n.is_visible_to_client) : allNotes;
 
       if (!notes.length) {
         return {
@@ -158,11 +161,11 @@ export class NotesService {
     }
   }
 
-  async getNoteDetails(project_id: string, company_id: string, note_id: string): Promise<ServiceType> {
+  async getNoteDetails(project_id: string, company_id: string, note_id: string, isClient = false): Promise<ServiceType> {
     try {
       const note = await this.notesRepository.getNoteDetails(company_id, project_id, note_id);
 
-      if (!note) {
+      if (!note || (isClient && !(note as any).is_visible_to_client)) {
         return {
           status: true,
           data: [],

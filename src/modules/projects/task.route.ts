@@ -1,9 +1,14 @@
 import { container } from 'tsyringe';
 
-import { authenticateUser as authGuard } from '@/shared/middlewares/guard.middleware';
+import { authenticateUser as authGuard, authorizeRole } from '@/shared/middlewares/guard.middleware';
+import { UserRoles } from '@/shared/enums';
+
 import { schemaValidator } from '@/shared/middlewares/validator.middleware';
 import { Server } from '@/shared/types/http.type';
 import { createCommentValidationRules } from '@/shared/validations/projects';
+
+// Standalone tasks are the firm's internal work: clients never reach them.
+const staffOnly = authorizeRole([UserRoles.ADMIN, UserRoles.CONSULTANT]);
 
 // Lazy controller resolution with dynamic imports
 const getProjectController = async () => {
@@ -20,27 +25,29 @@ export const standaloneTaskRoutes = (prefix: string, server: Server) => {
   /**
    * Standalone Task Delete
    */
-  server.delete(`${prefix}/:task_id`, authGuard, async (req, res) => (await getProjectController()).deleteStandaloneTask(req, res));
+  server.delete(`${prefix}/:task_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteStandaloneTask(req, res));
 
   /**
    * Standalone Task General Update
    */
-  server.patch(`${prefix}/:task_id`, authGuard, async (req, res) => (await getProjectController()).updateStandaloneTask(req, res));
+  server.patch(`${prefix}/:task_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).updateStandaloneTask(req, res));
 
   /**
    * Standalone Task Status Update
    */
-  server.patch(`${prefix}/:task_id/status`, authGuard, async (req, res) => (await getProjectController()).updateStandaloneTaskStatus(req, res));
+  server.patch(`${prefix}/:task_id/status`, authGuard, staffOnly, async (req, res) => (await getProjectController()).updateStandaloneTaskStatus(req, res));
 
   /**
    * Standalone Task Activity Log
    */
-  server.get(`${prefix}/:task_id/activity`, authGuard, async (req, res) => (await getProjectController()).getTaskActivity(req, res));
+  server.get(`${prefix}/:task_id/activity`, authGuard, staffOnly, async (req, res) => (await getProjectController()).getTaskActivity(req, res));
 
   /**
    * Standalone Task Comments
    */
-  server.get(`${prefix}/:task_id/comments`, authGuard, async (req, res) => (await getProjectController()).getStandaloneTaskComments(req, res));
-  server.post(`${prefix}/:task_id/comments`, authGuard, schemaValidator(createCommentValidationRules), async (req, res) => (await getProjectController()).createStandaloneTaskComment(req, res));
-  server.delete(`${prefix}/:task_id/comments/:comment_id`, authGuard, async (req, res) => (await getProjectController()).deleteStandaloneTaskComment(req, res));
+  server.get(`${prefix}/:task_id/comments`, authGuard, staffOnly, async (req, res) => (await getProjectController()).getStandaloneTaskComments(req, res));
+  server.post(`${prefix}/:task_id/comments`, authGuard, staffOnly, schemaValidator(createCommentValidationRules), async (req, res) =>
+    (await getProjectController()).createStandaloneTaskComment(req, res),
+  );
+  server.delete(`${prefix}/:task_id/comments/:comment_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteStandaloneTaskComment(req, res));
 };

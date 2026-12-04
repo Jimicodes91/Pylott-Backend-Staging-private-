@@ -8,6 +8,7 @@ import { genericResponse } from '@/shared/utils/api-response';
 import { ClientResponseService, SubmitClientResponsePayload } from './services/client-response.service';
 import { DocRequestService } from './services/docs-request.service';
 import { DocsService } from './services/docs.service';
+import { isClientRole } from '@/shared/middlewares/guard.middleware';
 
 // Plain type to avoid circular dependencies
 interface UserType {
@@ -75,7 +76,7 @@ export class DocsController {
   getDocumentDetails = async (req: AuthenticatedRequest, res: Response) => {
     const { document_id, project_id } = req.params;
     const user = req.user as UserType;
-    const { statusCode = null, ...others } = await this.docService.getDocumentDetails(project_id, document_id, user.company_id);
+    const { statusCode = null, ...others } = await this.docService.getDocumentDetails(project_id, document_id, user.company_id, isClientRole(user.role));
     return genericResponse({ res, data: others, statusCode });
   };
 

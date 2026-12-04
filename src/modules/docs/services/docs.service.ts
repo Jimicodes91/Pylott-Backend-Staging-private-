@@ -222,11 +222,12 @@ export class DocsService {
     return { status: true, url: data };
   }
 
-  public async getDocumentDetails(project_id: string, document_id: string, company_id?: string): Promise<ServiceType> {
+  public async getDocumentDetails(project_id: string, document_id: string, company_id: string, isClient = false): Promise<ServiceType> {
     try {
       const document = await this.documentRepository.getDocumentAndAttachments(project_id, document_id, company_id);
 
-      if (!document) return { status: false, message: 'Document not found', statusCode: StatusCodes.NOT_FOUND };
+      // Clients can't open internal documents by id either.
+      if (!document || (isClient && !(document as any).is_visible_to_client)) return { status: false, message: 'Document not found', statusCode: StatusCodes.NOT_FOUND };
 
       return { status: true, message: 'Document details fetched successfully', data: document };
     } catch (error) {
@@ -242,11 +243,7 @@ export class DocsService {
     try {
       const isClient = user.role.toLowerCase() === 'client';
 
-      const projectSettings = await this.projectSettingsRepository.getOne({ company_id: user.company_id, deleted_at: null });
-
-      const isVisibleToClient = projectSettings?.client_can_view_documents;
-
-      const documents = await this.documentRepository.getAllDocumentsAndAttachment(project_id, {}, isVisibleToClient, isClient);
+      const documents = await this.documentRepository.getAllDocumentsAndAttachment(user.company_id, project_id, {}, isClient);
 
       return { status: true, message: 'Project documents fetched successfully', data: documents };
     } catch (error) {

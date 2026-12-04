@@ -84,6 +84,12 @@ Local DB: `docker-compose up` (MySQL on host port 3386).
   the user's other active membership is used; if none, only logout / switch-org / create-org / own
   profile are allowed (403 otherwise). Organisation switched off → 403.
 - Services that re-load the acting user use `getActor()` (auth.service) for the same membership role.
+- Clients: any route with `:project_id` (or `:projectId`) is refused (404) unless the client is on that
+  project (`ProjectRepository.isClientOnProject`: listed in form_data.project_client or a project member).
+  Task routes add `clientTaskAccess` (client-facing AND assigned). Clients see only client-visible
+  documents, events and notes (notes have `is_visible_to_client`, default false).
+- Firm-side actions (journeys, members, comments, notes, doc edits, events changes, standalone tasks) use
+  `staffOnly = authorizeRole([ADMIN, CONSULTANT])` in each route file.
 
 ## Still open
 1. Secrets that were committed in the past are still in git history — they must be rotated.

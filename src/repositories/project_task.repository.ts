@@ -34,10 +34,8 @@ export class ProjectTaskRepository extends BaseRepository<ProjectTaskModelType, 
 
     if (query.assignee_id) {
       const projectTaskAssigneeRepository = container.resolve(ProjectTaskAssigneesRepository);
-      const assignments = await projectTaskAssigneeRepository.findMany({
-        project_id,
-        assignee_id: query.assignee_id,
-      });
+      // With no project, look across all projects (a null project_id would only match standalone tasks).
+      const assignments = await projectTaskAssigneeRepository.findMany(project_id ? { project_id, assignee_id: query.assignee_id } : { assignee_id: query.assignee_id });
       assignedTaskIds = assignments.map((pta) => pta.task_id);
     }
 
@@ -50,9 +48,9 @@ export class ProjectTaskRepository extends BaseRepository<ProjectTaskModelType, 
     if (query.assignee_id && !query.is_visible_to_client) {
       qb.whereIn('id', assignedTaskIds);
     } else if (query.assignee_id && query.is_visible_to_client) {
-      qb.where((builder) => {
-        builder.whereIn('id', assignedTaskIds).orWhere('is_visible_to_client', query.is_visible_to_client);
-      });
+      // Client view: tasks that are client-facing AND assigned to them (it used to be OR, which showed
+      // every client-facing task in the firm — security review I2).
+      qb.whereIn('id', assignedTaskIds).where('is_visible_to_client', query.is_visible_to_client);
     }
 
     // Filter by Inhouse (false) vs Client facing (true) when explicitly requested
