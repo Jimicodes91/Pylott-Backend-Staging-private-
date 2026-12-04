@@ -71,6 +71,13 @@ Local DB: `docker-compose up` (MySQL on host port 3386).
 - Rate limits (in-memory) on login, OTP and password reset: `shared/middlewares/rate-limit.middleware.ts`.
 - No secret fallbacks in `config/env.ts`; JWT_SECRET is mandatory outside development/test.
 
+## Roles inside a workspace (src/shared/utils/role-policy.ts)
+- super_admin = workspace owner. Created ONLY by workspace signup; never assignable via invite/add-user.
+- Owner: adds admins, consultants, clients; the only one who removes/deactivates/reactivates members.
+- Admin: brings in consultants and clients; cannot add admins or remove anyone.
+- The owner can't be removed or deactivated through team endpoints.
+- Pylott staff (platform admins) are separate: super_admin + email in PLATFORM_ADMIN_EMAILS.
+
 ## Still open
 1. Secrets that were committed in the past are still in git history — they must be rotated.
 2. No dedicated platform-admin role yet (env allow-list is the stop-gap).
