@@ -4,7 +4,8 @@ import { Server } from '@/shared/types/http.type';
 import { NextFunction, Request, Response } from 'express';
 
 import { authenticateUser, isPlatformAdmin, requirePlatformAdmin, requireSameCompany } from '@/shared/middlewares/guard.middleware';
-import { UserRepository } from '@/repositories';
+import { UserCompanyRepository, UserRepository } from '@/repositories';
+import { canManageMember } from '@/shared/utils/role-policy';
 import { UserRoles } from '@/shared/enums';
 import HttpError from '@/shared/utils/errorHandler';
 import { SysAdminController } from './admin.controller';
@@ -15,16 +16,19 @@ const sysAdminController = container.resolve(SysAdminController);
 const platformAdminOnly = [authenticateUser, requirePlatformAdmin];
 
 /**
- * Workspace admins also use two of these endpoints (their own team list and activating/deactivating
- * their own users), so those allow a platform admin OR an admin acting inside their own company.
+ * Workspace owners and admins also use two of these endpoints (their own team list and
+ * activating/deactivating their own members). Activating/deactivating is allowed for a platform
+ * admin, or for the owner/an admin acting on a non-owner member of their own company (not themselves).
+ * For workspace callers the controller switches the membership in that company, not the global account.
  */
 const userInCallersCompany = async (req: Request, _res: Response, next: NextFunction) => {
   const caller = (req as any).user;
   if (isPlatformAdmin(caller)) return next();
-  const isWorkspaceAdmin = caller?.role === UserRoles.SUPER_ADMIN || caller?.role === UserRoles.ADMIN;
   const target = await container.resolve(UserRepository).findOne({ id: req.params.id });
-  if (!isWorkspaceAdmin || !target || !caller.company_id || target.company_id !== caller.company_id) {
-    return next(new HttpError('Access denied. You do not have permission to access this resource.', 403));
+  const membership: any = target && caller?.company_id ? await container.resolve(UserCompanyRepository).getUserCompany(target.id, caller.company_id) : null;
+  const targetRole = membership?.role ?? target?.role;
+  if (!target || !membership || target.id === caller?.id || !canManageMember(caller?.role, targetRole)) {
+    return next(new HttpError('Access denied. You can only activate or deactivate other admins, consultants or clients in your workspace.', 403));
   }
   return next();
 };
