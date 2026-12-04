@@ -35,31 +35,31 @@ export class NativeformsSubmissionService {
     private readonly projectRepo: ProjectRepository,
   ) {}
 
-  async getByProject(projectId: string): Promise<ServiceType> {
+  async getByProject(companyId: string, projectId: string): Promise<ServiceType> {
     try {
-      const data = await this.submissionRepo.findByProject(projectId);
+      const data = await this.submissionRepo.findByProject(companyId, projectId);
       return { status: true, message: 'Submissions fetched successfully', data };
     } catch (error: any) {
       return { status: false, message: error.message || 'Failed to fetch submissions', statusCode: StatusCodes.INTERNAL_SERVER_ERROR };
     }
   }
 
-  async checkSubmission(formLinkId: string, projectId: string): Promise<ServiceType> {
+  async checkSubmission(companyId: string, formLinkId: string, projectId: string): Promise<ServiceType> {
     try {
-      const result = await this.submissionRepo.checkSubmission(formLinkId, projectId);
+      const result = await this.submissionRepo.checkSubmission(companyId, formLinkId, projectId);
       return { status: true, message: 'Submission check complete', data: result };
     } catch (error: any) {
       return { status: false, message: error.message || 'Failed to check submission', statusCode: StatusCodes.INTERNAL_SERVER_ERROR };
     }
   }
 
-  async updateSubmissionStatus(submissionId: string, newStatus: SubmissionStatus, reviewerId: string): Promise<ServiceType> {
+  async updateSubmissionStatus(companyId: string, submissionId: string, newStatus: SubmissionStatus, reviewerId: string): Promise<ServiceType> {
     try {
       if (!VALID_SUBMISSION_STATUSES.includes(newStatus)) {
         return { status: false, message: `Invalid status. Must be one of: ${VALID_SUBMISSION_STATUSES.join(', ')}`, statusCode: StatusCodes.BAD_REQUEST };
       }
 
-      const submission = await this.submissionRepo.query().where({ id: submissionId }).whereNull('deleted_at').first();
+      const submission = await this.submissionRepo.query().where({ id: submissionId, organization_id: companyId }).whereNull('deleted_at').first();
       if (!submission) {
         return { status: false, message: 'Submission not found', statusCode: StatusCodes.NOT_FOUND };
       }

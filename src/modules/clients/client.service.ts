@@ -7,9 +7,9 @@ import HttpError from '@/shared/utils/errorHandler';
 export class ClientService {
   constructor(@inject(ClientRepository) private clientRepository: ClientRepository) {}
 
-  public async getClientDetails(clientId: string) {
+  public async getClientDetails(companyId: string, clientId: string) {
     try {
-      const client = await this.clientRepository.getClientWithDetails(clientId);
+      const client = await this.clientRepository.getClientWithDetails(companyId, clientId);
       if (!client) throw new HttpError('Client not found', 404);
 
       // Calculate project status counts
@@ -36,7 +36,7 @@ export class ClientService {
   //get top clients based on the number of projects with the same company_id
   public async getTopClients(companyId: string) {
     try {
-      const clients = await this.clientRepository.getTopClients();
+      const clients = await this.clientRepository.getTopClients(companyId);
       const topClients = clients.filter((client) => client.company_id === companyId);
 
       return topClients.map((client) => ({
@@ -50,9 +50,9 @@ export class ClientService {
     }
   }
 
-  public async getClientById(clientId: string) {
+  public async getClientById(companyId: string, clientId: string) {
     try {
-      const client = await this.clientRepository.getClientById(clientId);
+      const client = await this.clientRepository.getClientById(companyId, clientId);
       if (!client) throw new HttpError('Client not found', 404);
 
       return client;

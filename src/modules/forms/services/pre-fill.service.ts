@@ -10,7 +10,7 @@ import { ContactService } from '@/modules/contact/contact.service';
 export class PreFillService {
   constructor(private readonly contactService: ContactService) {}
 
-  async getPreFillData(client_id: string, template_id: string): Promise<ServiceType> {
+  async getPreFillData(company_id: string, client_id: string, template_id: string): Promise<ServiceType> {
     try {
       const preFillData: Record<string, any> = {};
 
@@ -18,6 +18,8 @@ export class PreFillService {
       let contactData: any = null;
       try {
         contactData = await this.contactService.getContactById(client_id);
+        // Never pre-fill from another company's contact (security review X3).
+        if (contactData && contactData.company_id !== company_id) contactData = null;
       } catch {
         // Contact not found — skip profile pre-fill
       }
@@ -47,7 +49,7 @@ export class PreFillService {
       }
 
       // Get most recent previous submission for this client + template
-      const previousSubmission = await FormSubmission.query().where({ template_id, client_id }).orderBy('created_at', 'desc').first();
+      const previousSubmission = await FormSubmission.query().where({ template_id, client_id, company_id }).orderBy('created_at', 'desc').first();
 
       if (previousSubmission) {
         const submissionData = typeof previousSubmission.submission_data === 'string' ? JSON.parse(previousSubmission.submission_data) : previousSubmission.submission_data;

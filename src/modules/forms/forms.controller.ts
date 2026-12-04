@@ -9,6 +9,10 @@ import { FormFieldService } from './services/form-field.service';
 import { FormVersionService } from './services/form-version.service';
 import { FormSubmissionService } from './services/form-submission.service';
 import { PreFillService } from './services/pre-fill.service';
+import { FormTemplate } from './models/form-template.model';
+import { Contact } from '@/models/contact.model';
+import { isClientRole } from '@/shared/middlewares/guard.middleware';
+import { StatusCodes } from 'http-status-codes';
 
 @injectable()
 export class FormsController {
@@ -137,8 +141,23 @@ export class FormsController {
   // Pre-fill endpoint
 
   getPreFillData = async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user as UserModelType;
     const { template_id, client_id } = req.params;
-    const { statusCode = null, ...others } = await this.preFillService.getPreFillData(client_id, template_id);
+
+    // The template must be the company's own (or a shared system template), and a client may only
+    // pre-fill with their own details (security review X3).
+    const template: any = await FormTemplate.query().findById(template_id);
+    if (!template || (template.company_id && template.company_id !== user.company_id)) {
+      return genericResponse({ res, data: { status: false, message: 'Template not found' }, statusCode: StatusCodes.NOT_FOUND });
+    }
+    if (isClientRole(user.role)) {
+      const ownContact: any = await Contact.query().where({ email: user.email, company_id: user.company_id }).whereNull('deleted_at').first();
+      if (!ownContact || ownContact.id !== client_id) {
+        return genericResponse({ res, data: { status: false, message: 'Not found' }, statusCode: StatusCodes.NOT_FOUND });
+      }
+    }
+
+    const { statusCode = null, ...others } = await this.preFillService.getPreFillData(user.company_id, client_id, template_id);
     return genericResponse({ res, data: others, statusCode });
   };
 }
