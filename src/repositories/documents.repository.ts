@@ -25,11 +25,13 @@ export class DocumentsRepository extends BaseRepository<DocumentsModelType, Docu
       });
   }
 
-  async getAllDocumentsAndAttachment(project_id: string, others: Partial<DocumentsModelType> = {}, is_visible_to_client: boolean, is_client = false) {
-    let qb = this.model.query().where({ project_id, deleted_at: null, ...others });
+  async getAllDocumentsAndAttachment(company_id: string, project_id: string, others: Partial<DocumentsModelType> = {}, is_client = false) {
+    // Always scoped to the caller's company (security review X2).
+    let qb = this.model.query().where({ company_id, project_id, deleted_at: null, ...others });
 
-    // Clients only see documents explicitly marked visible to them.
-    if (is_client && is_visible_to_client) {
+    // Clients only ever see documents marked visible to them. This used to be skipped whenever the
+    // workspace's "clients can view documents" setting was off, which showed clients everything (I4).
+    if (is_client) {
       qb = qb.where('is_visible_to_client', true);
     }
 

@@ -5,12 +5,13 @@ import jwt from 'jsonwebtoken';
 import HttpError from '../utils/errorHandler';
 import { UserRoles } from '../enums';
 import { CustomRequest, UserPayload } from '../interface';
-import { CompanyRepository, UserCompanyRepository, UserRepository } from '@/repositories';
+import { CompanyRepository, ProjectRepository, UserCompanyRepository, UserRepository } from '@/repositories';
 import { JWT_SECRET_KEY } from '@/config/env';
 
 const userRepo = container.resolve(UserRepository);
 const userCompanyRepo = container.resolve(UserCompanyRepository);
 const companyRepo = container.resolve(CompanyRepository);
+const projectRepo = container.resolve(ProjectRepository);
 
 /**
  * The few requests a logged-in user may make while they don't belong to any active organisation:
@@ -30,6 +31,8 @@ const allowedWithoutWorkspace = (req: Request) => {
 };
 
 const isSwitchedOff = (value: unknown) => value === false || value === 0;
+
+export const isClientRole = (role: unknown) => typeof role === 'string' && role.toLowerCase() === UserRoles.CLIENT;
 
 // Fixed middleware with no return value
 export const authenticateUser = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -86,6 +89,15 @@ export const authenticateUser = async (req: Request, res: Response, next: NextFu
 
     if (!companyId && !isPlatformAdmin(effectiveUser) && !allowedWithoutWorkspace(req)) {
       return next(new HttpError('You are not an active member of an organisation.', 403));
+    }
+
+    // A client may only touch projects they are on. Every project-scoped route names the project in
+    // its path (:project_id, or :projectId on native forms), so this one check covers tasks, documents,
+    // notes, events, members and forms for that project. Unknown and foreign projects both read as 404.
+    const projectId = req.params?.project_id || req.params?.projectId;
+    if (isClientRole(role) && projectId) {
+      const onProject = await projectRepo.isClientOnProject(companyId as string, projectId, user.email);
+      if (!onProject) return next(new HttpError('Project not found', 404));
     }
 
     (req as any).user = effectiveUser;

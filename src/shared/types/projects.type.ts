@@ -102,6 +102,7 @@ export type CreateNote = {
   mentions?: [string];
   attachments: [string];
   is_pinned?: boolean;
+  is_visible_to_client?: boolean;
 };
 
 export type MentionedUser = {

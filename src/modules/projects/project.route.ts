@@ -2,6 +2,7 @@ import { container } from 'tsyringe';
 
 import { authenticateUser as authGuard, authorizeRole } from '@/shared/middlewares/guard.middleware';
 import { UserRoles } from '@/shared/enums';
+import { clientTaskAccess } from '@/shared/middlewares/client-access.middleware';
 import { schemaValidator } from '@/shared/middlewares/validator.middleware';
 import { Server } from '@/shared/types/http.type';
 
@@ -59,8 +60,8 @@ export const projectCoreRoutes = (prefix: string, server: Server) => {
   /**
    * Project Members
    */
-  server.get(`${prefix}/:project_id/available-assignees`, authGuard, async (req, res) => (await getProjectController()).getAvailableAssignees(req, res));
-  server.get(`${prefix}/:project_id/members`, authGuard, async (req, res) => (await getProjectController()).getProjectMembers(req, res));
+  server.get(`${prefix}/:project_id/available-assignees`, authGuard, staffOnly, async (req, res) => (await getProjectController()).getAvailableAssignees(req, res));
+  server.get(`${prefix}/:project_id/members`, authGuard, staffOnly, async (req, res) => (await getProjectController()).getProjectMembers(req, res));
   server.post(`${prefix}/:project_id/members`, authGuard, staffOnly, schemaValidator(addProjectMemberValidationRules), async (req, res) => (await getProjectController()).addProjectMember(req, res));
   server.delete(`${prefix}/:project_id/members/:member_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).removeProjectMember(req, res));
 
@@ -71,52 +72,56 @@ export const projectCoreRoutes = (prefix: string, server: Server) => {
   server.post(`${prefix}/:project_id/tasks`, authGuard, staffOnly, schemaValidator(createTaskValidationRules), async (req, res) => (await getProjectController()).createTask(req, res));
   server.get(`${prefix}/tasks`, authGuard, async (req, res) => (await getProjectController()).getAllTasks(req, res));
   server.get(`${prefix}/tasks/assigned-to-me/count`, authGuard, async (req, res) => (await getProjectController()).getMyAssignedTaskCount(req, res));
-  server.get(`${prefix}/:project_id/tasks/:task_id`, authGuard, async (req, res) => (await getProjectController()).getTaskById(req, res));
-  server.patch(`${prefix}/:project_id/tasks/:task_id`, authGuard, schemaValidator(updateTaskValidationRules), async (req, res) => (await getProjectController()).updateTask(req, res));
+  server.get(`${prefix}/:project_id/tasks/:task_id`, authGuard, clientTaskAccess, async (req, res) => (await getProjectController()).getTaskById(req, res));
+  server.patch(`${prefix}/:project_id/tasks/:task_id`, authGuard, staffOnly, schemaValidator(updateTaskValidationRules), async (req, res) => (await getProjectController()).updateTask(req, res));
   server.delete(`${prefix}/:project_id/tasks/:task_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteTask(req, res));
-  server.delete(`${prefix}/:project_id/tasks/:task_id/attachments/:attachment_id`, authGuard, async (req, res) => (await getProjectController()).deleteTaskAttachment(req, res));
+  server.delete(`${prefix}/:project_id/tasks/:task_id/attachments/:attachment_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteTaskAttachment(req, res));
 
   /**
    * Task Comments (project-bound)
    */
-  server.post(`${prefix}/:project_id/tasks/:task_id/comments`, authGuard, schemaValidator(createCommentValidationRules), async (req, res) =>
+  server.post(`${prefix}/:project_id/tasks/:task_id/comments`, authGuard, staffOnly, schemaValidator(createCommentValidationRules), async (req, res) =>
     (await getProjectController()).createTaskComment(req, res),
   );
-  server.get(`${prefix}/:project_id/tasks/:task_id/comments`, authGuard, async (req, res) => (await getProjectController()).getTaskComments(req, res));
-  server.delete(`${prefix}/:project_id/tasks/:task_id/comments/:comment_id`, authGuard, async (req, res) => (await getProjectController()).deleteTaskComment(req, res));
+  server.get(`${prefix}/:project_id/tasks/:task_id/comments`, authGuard, staffOnly, async (req, res) => (await getProjectController()).getTaskComments(req, res));
+  server.delete(`${prefix}/:project_id/tasks/:task_id/comments/:comment_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteTaskComment(req, res));
 
   /**
    * Task Activity Log (project-bound)
    */
-  server.get(`${prefix}/:project_id/tasks/:task_id/activity`, authGuard, async (req, res) => (await getProjectController()).getTaskActivity(req, res));
+  server.get(`${prefix}/:project_id/tasks/:task_id/activity`, authGuard, staffOnly, async (req, res) => (await getProjectController()).getTaskActivity(req, res));
 
   /**
    * Task Status Transitions (project-bound)
    */
-  server.patch(`${prefix}/:project_id/tasks/:task_id/signing-status`, authGuard, async (req, res) => (await getProjectController()).updateSigningStatus(req, res));
-  server.patch(`${prefix}/:project_id/tasks/:task_id/status`, authGuard, async (req, res) => (await getProjectController()).updateTaskStatus(req, res));
+  server.patch(`${prefix}/:project_id/tasks/:task_id/signing-status`, authGuard, clientTaskAccess, async (req, res) => (await getProjectController()).updateSigningStatus(req, res));
+  server.patch(`${prefix}/:project_id/tasks/:task_id/status`, authGuard, clientTaskAccess, async (req, res) => (await getProjectController()).updateTaskStatus(req, res));
 
   /**
    * Notes
    */
-  server.post(`${prefix}/:project_id/notes`, authGuard, schemaValidator(createNoteValidationRules), async (req, res) => (await getProjectController()).createNote(req, res));
+  server.post(`${prefix}/:project_id/notes`, authGuard, staffOnly, schemaValidator(createNoteValidationRules), async (req, res) => (await getProjectController()).createNote(req, res));
   server.get(`${prefix}/:project_id/notes`, authGuard, async (req, res) => (await getProjectController()).getAllNotes(req, res));
   server.get(`${prefix}/:project_id/notes/:note_id`, authGuard, async (req, res) => (await getProjectController()).getNoteDetails(req, res));
-  server.patch(`${prefix}/:project_id/notes/:note_id/pin-state`, authGuard, schemaValidator(toggleNotePinValidationRules), async (req, res) => (await getProjectController()).toggleNotePin(req, res));
+  server.patch(`${prefix}/:project_id/notes/:note_id/pin-state`, authGuard, staffOnly, schemaValidator(toggleNotePinValidationRules), async (req, res) =>
+    (await getProjectController()).toggleNotePin(req, res),
+  );
 
   /**
    * Comments
    */
-  server.post(`${prefix}/:project_id/notes/:note_id/comments`, authGuard, schemaValidator(createCommentValidationRules), async (req, res) => (await getProjectController()).createComment(req, res));
-  server.get(`${prefix}/:project_id/notes/:note_id/comments`, authGuard, async (req, res) => (await getProjectController()).getNoteComments(req, res));
-  server.delete(`${prefix}/:project_id/notes/:note_id/comments/:comment_id`, authGuard, async (req, res) => (await getProjectController()).deleteComment(req, res));
+  server.post(`${prefix}/:project_id/notes/:note_id/comments`, authGuard, staffOnly, schemaValidator(createCommentValidationRules), async (req, res) =>
+    (await getProjectController()).createComment(req, res),
+  );
+  server.get(`${prefix}/:project_id/notes/:note_id/comments`, authGuard, staffOnly, async (req, res) => (await getProjectController()).getNoteComments(req, res));
+  server.delete(`${prefix}/:project_id/notes/:note_id/comments/:comment_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).deleteComment(req, res));
 
-  server.get(`${prefix}/metrics`, authGuard, async (req, res) => (await getProjectController()).projectMetrics(req, res));
+  server.get(`${prefix}/metrics`, authGuard, staffOnly, async (req, res) => (await getProjectController()).projectMetrics(req, res));
   /**
    * Projects
    */
   server.get(`${prefix}`, authGuard, async (req, res) => (await getProjectController()).getAllProjects(req, res));
-  server.get(`${prefix}/query`, authGuard, async (req, res) => (await getProjectController()).searchProjects(req, res));
+  server.get(`${prefix}/query`, authGuard, staffOnly, async (req, res) => (await getProjectController()).searchProjects(req, res));
   server.get(`${prefix}/:project_id`, authGuard, async (req, res) => (await getProjectController()).getProject(req, res));
   server.post(`${prefix}`, authGuard, staffOnly, async (req, res) => (await getProjectController()).createProject(req, res));
   server.patch(`${prefix}/:project_id`, authGuard, staffOnly, async (req, res) => (await getProjectController()).updateProject(req, res));

@@ -22,35 +22,7 @@ export class ProjectRepository extends BaseRepository<ProjectModelType, Project>
     }
 
     if (client_email) {
-      qb.where((builder) => {
-        builder
-          .whereExists(
-            this.model
-              .knex()
-              .select(1)
-              .from('contacts')
-              .where('email', client_email)
-              .andWhere('company_id', otherQueries.company_id)
-              .whereNull('deleted_at')
-              .whereRaw(
-                `JSON_CONTAINS(
-                JSON_EXTRACT(projects.form_data, '$.project_client'),
-                CAST(CONCAT('"', contacts.id, '"') AS JSON)
-              )`,
-              ),
-          )
-          .orWhereExists(
-            this.model
-              .knex()
-              .select(1)
-              .from('project_members')
-              .join('users', 'users.id', 'project_members.user_id')
-              .where('project_members.project_id', this.model.knex().raw('projects.id'))
-              .andWhere('project_members.company_id', otherQueries.company_id)
-              .whereNull('project_members.deleted_at')
-              .andWhere('users.email', client_email),
-          );
-      });
+      qb.where((builder) => this.clientIsOnProject(builder, otherQueries.company_id, client_email));
     }
 
     return await qb
@@ -63,6 +35,54 @@ export class ProjectRepository extends BaseRepository<ProjectModelType, Project>
       })
       .modifyGraph('milestone', (qb) => qb.orderBy('created_at', 'asc'))
       .orderBy('created_at', 'desc');
+  }
+
+  /**
+   * Matches projects the client (by email) is on: listed as a project client (form_data.project_client
+   * holds their contact id) or added as a project member. Used for the project list AND as the single
+   * access check for every project-scoped request a client makes.
+   */
+  private clientIsOnProject(builder: any, company_id: string, client_email: string) {
+    return builder
+      .whereExists(
+        this.model
+          .knex()
+          .select(1)
+          .from('contacts')
+          .where('email', client_email)
+          .andWhere('company_id', company_id)
+          .whereNull('deleted_at')
+          .whereRaw(
+            `JSON_CONTAINS(
+            JSON_EXTRACT(projects.form_data, '$.project_client'),
+            CAST(CONCAT('"', contacts.id, '"') AS JSON)
+          )`,
+          ),
+      )
+      .orWhereExists(
+        this.model
+          .knex()
+          .select(1)
+          .from('project_members')
+          .join('users', 'users.id', 'project_members.user_id')
+          .where('project_members.project_id', this.model.knex().raw('projects.id'))
+          .andWhere('project_members.company_id', company_id)
+          .whereNull('project_members.deleted_at')
+          .andWhere('users.email', client_email),
+      );
+  }
+
+  /** True when the client (by email) is on this project of this company. */
+  async isClientOnProject(company_id: string, project_id: string, client_email: string): Promise<boolean> {
+    if (!company_id || !project_id || !client_email) return false;
+    const row = await this.model
+      .query()
+      .select('projects.id')
+      .where({ 'projects.id': project_id, 'projects.company_id': company_id })
+      .whereNull('projects.deleted_at')
+      .where((builder) => this.clientIsOnProject(builder, company_id, client_email))
+      .first();
+    return !!row;
   }
 
   async searchProjectsByName(company_id: string, searchTerm: string, limit: number = 10) {
